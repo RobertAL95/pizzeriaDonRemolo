@@ -1,22 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { useNanoState } from '@nanostate/react';
+import { useStockGovernor,useShopActions } from '@/providers/NanoStateProvider';
+import { units,available,type Unit } from '@/governors/stock/stock.governor';
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 
-const units = ['kg','g','l','ml','unidades'] as const;
-type Unit = typeof units[number];
-type Supply = { id:string; name:string; unit:Unit; received:number; consumed:number };
-const initialSupplies:Supply[] = [
-  {id:'flour',name:'Harina',unit:'kg',received:25,consumed:8},
-  {id:'cheese',name:'Queso mozzarella',unit:'kg',received:10,consumed:7.5},
-  {id:'sauce',name:'Salsa de tomate',unit:'l',received:8,consumed:3},
-  {id:'ham',name:'Jamón',unit:'kg',received:5,consumed:5},
-  {id:'pepper',name:'Pimiento rojo',unit:'kg',received:3,consumed:1},
-  {id:'boxes',name:'Cajas de pizza',unit:'unidades',received:100,consumed:24}
-];
-function available(supply:Supply) {
-  return Math.max(0,supply.received-supply.consumed);
-}
 function formatQuantity(value:number) {
   return value.toLocaleString('es',{maximumFractionDigits:3});
 }
@@ -25,7 +14,9 @@ function normalizeName(value:string) {
 }
 
 export default function StockDialog({open,onClose}:{open:boolean;onClose:()=>void}) {
-  const [supplies,setSupplies] = useState(initialSupplies);
+  const supplies=useNanoState(useStockGovernor().supplies);
+  const actions=useShopActions();
+  const [busy,setBusy]=useState(false);
   const [adding,setAdding] = useState(false);
   const [selected,setSelected] = useState('new');
   const [name,setName] = useState('');
@@ -40,7 +31,7 @@ export default function StockDialog({open,onClose}:{open:boolean;onClose:()=>voi
   function beginAdd() {
     setSelected('new');setName('');setUnit('kg');setQuantity('');setError('');setNotice('');setAdding(true);
   }
-  function saveSupply() {
+  async function saveSupply() {
     const amount = Number(quantity);
     if(!quantity.trim() || !Number.isFinite(amount) || amount<=0 || amount>1000000) {
       setError('Ingresa una cantidad positiva válida.');return;
@@ -49,20 +40,20 @@ export default function StockDialog({open,onClose}:{open:boolean;onClose:()=>voi
       setError('Las unidades deben ser números enteros.');return;
     }
     if(!target && !name.trim()) {setError('Ingresa el nombre del insumo.');return;}
-    if(target) {
-      setSupplies(current=>current.map(item=>item.id===target.id?{...item,received:item.received+amount}:item));
-    } else {
-      setSupplies(current=>[...current,{id:crypto.randomUUID(),name:name.trim(),unit,received:amount,consumed:0}]);
-    }
-    setNotice((target?.name ?? name.trim())+': existencias actualizadas.');
-    setAdding(false);
+    setBusy(true);
+    try {
+      await actions.replenish(target??{id:crypto.randomUUID(),name:name.trim(),unit,received:0,consumed:0},amount);
+      setNotice((target?.name ?? name.trim())+': existencias actualizadas.');
+      setAdding(false);
+    } catch(e){setError(e instanceof Error?e.message:'No se pudo actualizar');}
+    finally{setBusy(false);}
   }
   const depleted = supplies.filter(item=>available(item)===0).length;
   return <>
     <Dialog open={open} onClose={()=>{if(!adding)onClose();}} fullWidth maxWidth="lg" aria-labelledby="stock-title">
       <DialogTitle id="stock-title" sx={{color:'primary.main',fontWeight:700,fontSize:26}}>STOCK DE INSUMOS</DialogTitle>
       <DialogContent>
-        <Alert severity="info" sx={{mb:2}}>Demostración local. El consumo es simulado; las reposiciones se reflejan de inmediato en esta tabla. La sincronización con pedidos y el bloqueo de ventas requieren el backend.</Alert>
+        <Alert severity="info" sx={{mb:2}}>Demostración local. Las recetas de ejemplo descuentan insumos al confirmar pedidos y las reposiciones actualizan el menú en esta sesión.</Alert>
         {notice&&<Alert severity="success" sx={{mb:2}}>{notice}</Alert>}
         <Stack direction={{xs:'column',sm:'row'}} spacing={2} mb={3}>
           <Box sx={{flex:1,p:2,bgcolor:'#f1f0e4',borderRadius:2}}><Typography color="text.secondary">Insumos registrados</Typography><Typography fontSize={30} fontWeight={700}>{supplies.length}</Typography></Box>
@@ -103,7 +94,7 @@ export default function StockDialog({open,onClose}:{open:boolean;onClose:()=>voi
           {error&&<Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
-      <DialogActions sx={{p:2}}><Button onClick={()=>setAdding(false)}>Cancelar</Button><Button variant="contained" color="secondary" onClick={saveSupply}>Agregar al stock</Button></DialogActions>
+      <DialogActions sx={{p:2}}><Button onClick={()=>setAdding(false)}>Cancelar</Button><Button variant="contained" color="secondary" disabled={busy} onClick={()=>void saveSupply()}>Agregar al stock</Button></DialogActions>
     </Dialog>
   </>;
 }
