@@ -1,3 +1,4 @@
+'use client';
 import { Alert, Box, Button, Card, Divider, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
