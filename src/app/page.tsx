@@ -1,3 +1,4 @@
+'use client';
 import { Box, Card, CardActionArea, Typography } from '@mui/material';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
