@@ -1,21 +1,21 @@
 'use client';
 
 import { useState } from 'react';
+import { useNanoState } from '@nanostate/react';
 import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
 import { useMenuGovernor } from '@/providers/NanoStateProvider';
 import { getDemoMenu, type DemoStock } from '@/services/menu.service';
 
 export default function MenuDemoControls() {
   const {update} = useMenuGovernor();
-  const [stock,setStock] = useState<DemoStock>({ham:false,cheese:true});
+  const stock = useNanoState(update).demoStock ?? {ham:false,cheese:true};
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   async function apply(next:DemoStock) {
     setBusy(true);setError('');
     try {
       const result = await update.set(getDemoMenu(next),{all:true,blocking:true});
-      if(result.status==='completed'||result.status==='unchanged') setStock(next);
-      else setError('No se pudo publicar el catálogo: '+result.status);
+      if(result.status!=='completed'&&result.status!=='unchanged') setError('No se pudo publicar el catálogo: '+result.status);
     } catch {
       setError('Error al actualizar el catálogo.');
     } finally {setBusy(false);}
