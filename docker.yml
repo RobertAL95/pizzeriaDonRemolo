@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: donremolo
+      POSTGRES_PASSWORD: local_dev_password
+      POSTGRES_DB: donremolo
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U donremolo -d donremolo"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://donremolo:local_dev_password@db:5432/donremolo
+      PORT: 4000
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh","-c","node dist/database/migrate.js && node dist/database/seed-admin.js && node dist/app.js"]
+    restart: unless-stopped
+volumes:
+  postgres_data:

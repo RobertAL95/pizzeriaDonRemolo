@@ -1,0 +1,26 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import {createServer} from 'node:http';
+import {routes} from './routes.js';
+import {errorHandler} from './shared/errors.js';
+import {pool} from './database/connection.js';
+import {attachWebSocket} from './realtime/websocket.js';
+const app=express();
+if(process.env.RENDER)app.set('trust proxy',1);
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({origin:process.env.FRONTEND_ORIGIN??'http://localhost:3000'}));
+app.use(express.json({limit:'64kb'}));
+app.get('/health',(_req,res)=>res.json({status:'ok'}));
+app.get('/ready',async(_req,res)=>{await pool.query('SELECT 1');res.json({status:'ready'});});
+app.use('/api/v1',routes);
+app.use((_req,res)=>res.status(404).json({error:'Ruta no encontrada'}));
+app.use(errorHandler);
+const server=createServer(app);
+const wss=attachWebSocket(server);
+server.listen(Number(process.env.PORT??4000),'0.0.0.0',()=>console.log('Don Remolo API ready'));
+function shutdown(){for(const socket of wss.clients)socket.terminate();wss.close();server.close(()=>void pool.end());}
+process.once('SIGTERM',shutdown);
+process.once('SIGINT',shutdown);

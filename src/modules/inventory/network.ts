@@ -1,0 +1,10 @@
+import {Router} from 'express';
+import {requireAdmin} from '../auth/controller.js';
+import * as c from './controller.js';
+export const inventoryRoutes=Router();
+inventoryRoutes.get('/catalog',c.catalog);
+inventoryRoutes.get('/stock',requireAdmin,c.stock);
+inventoryRoutes.post('/categories',requireAdmin,c.category);
+inventoryRoutes.post('/products',requireAdmin,c.product);
+inventoryRoutes.post('/supplies',requireAdmin,c.replenish);
+inventoryRoutes.put('/business',requireAdmin,c.business);
