@@ -1,3 +1,4 @@
+import { request } from '@/network/http';
 import { categories, products } from '@/data/menu';
 import type { MenuSnapshot } from '@/governors/menu/menu.types';
 
@@ -12,4 +13,8 @@ export function getDemoMenu(stock: DemoStock = {ham:false,cheese:true}): MenuSna
   return {categories:[...categories],products:[...products],availability,demoStock:{...stock}};
 }
 
-// A future HTTP or WebSocket adapter will deliver the same snapshot shape.
+export async function fetchMenu(signal?:AbortSignal):Promise<MenuSnapshot>{
+  const snapshot = await request<MenuSnapshot>('/inventory/catalog',{signal});
+  if(!Array.isArray(snapshot.categories)||!Array.isArray(snapshot.products)||!snapshot.availability)throw Error('Catálogo inválido');
+  return snapshot;
+}
