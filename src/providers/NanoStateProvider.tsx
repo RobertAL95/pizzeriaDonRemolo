@@ -1,11 +1,11 @@
 'use client';
-import { createContext,useContext,useRef,type ReactNode } from 'react';
+import { createContext,useContext,useEffect,useState,type ReactNode } from 'react';
 import { createGovernor } from '@nanostate/react';
 import { menuGovernor } from '@/governors/menu/menu.governor';
 import { cartGovernor,type CartCommand } from '@/governors/cart/cart.governor';
-import { orderGovernor,createTicket,type OrderCommand } from '@/governors/order/order.governor';
+import { orderGovernor,type OrderCommand } from '@/governors/order/order.governor';
 import { stockGovernor,type Supply } from '@/governors/stock/stock.governor';
-import { consume,canPrepare } from '@/services/stock.service';
+import { fetchMenu } from '@/services/menu.service';
 import type { MenuSnapshot } from '@/governors/menu/menu.types';
 
 const menu=createGovernor(menuGovernor);
@@ -29,48 +29,42 @@ function assertResult(result:{status:string;error?:unknown}){
   if(!['completed','silent','unchanged'].includes(result.status))throw result.error??Error('Operación no completada');
 }
 function Coordinator({children}:{children:ReactNode}){
-  const m=useMenuGovernor(),c=useCartGovernor(),o=useOrderGovernor(),s=useStockGovernor();
-  const queue=useRef<Promise<void>>(Promise.resolve());
-  function run(task:()=>Promise<void>){const next=queue.current.then(task);queue.current=next.catch(()=>{});return next;}
-  async function publish(snapshot:MenuSnapshot,supplies:Supply[]){
-    const availability=Object.fromEntries(snapshot.products.map(p=>[p.id,!p.displayOnly&&canPrepare(p.id,supplies)]));
-    assertResult(await m.update.set({...snapshot,availability},{all:true,blocking:true}));
-  }
+  const m=useMenuGovernor(),c=useCartGovernor();
+  const [attempt,setAttempt]=useState(0);
+  const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    const abort=new AbortController();
+    setStatus('loading');
+    async function load(){
+      try{
+        const snapshot=await fetchMenu(abort.signal);
+        if(abort.signal.aborted)return;
+        assertResult(await m.update.set(snapshot,{all:true,blocking:true}));
+        if(!abort.signal.aborted)setStatus('ready');
+      }catch(error){
+        if(!abort.signal.aborted){setError(error instanceof Error?error.message:'No se pudo conectar');setStatus('error');}
+      }
+    }
+    void load();
+    return ()=>abort.abort();
+  },[m,attempt]);
+  const pending=async()=>{throw Error('Operación pendiente de integración con el servidor');};
   const actions:Actions={
-    cart:command=>run(async()=>{
+    cart:async command=>{
       if(command.type==='add'){
-        const item=command.item;
-        const product=m.products.getSnapshot().find(p=>p.id===item.productId);
-        if(!product||product.displayOnly||!canPrepare(product.id,s.supplies.getSnapshot(),item.size))throw Error('Producto no disponible');
+        const product=m.products.getSnapshot().find(p=>p.id===command.item.productId);
+        if(!product||product.displayOnly||!m.availability.getSnapshot()[product.id])throw Error('Producto no disponible');
       }
       assertResult(await c.command.set(command,{all:true,blocking:true}));
-    }),
-    order:command=>run(async()=>{assertResult(await o.command.set(command,{all:true,blocking:true}));}),
-    catalog:snapshot=>run(()=>publish(snapshot,s.supplies.getSnapshot())),
-    replenish:(supply,amount)=>run(async()=>{
-      if(!Number.isFinite(amount)||amount<=0)throw Error('Cantidad inválida');
-      const current=s.supplies.getSnapshot();
-      const existing=current.find(item=>item.id===supply.id);
-      const next=existing?current.map(item=>item.id===supply.id?{...item,received:item.received+amount}:item):[...current,{...supply,received:amount,consumed:0}];
-      assertResult(await s.supplies.set(next,{all:true,blocking:true}));
-      await publish(m.update.getSnapshot(),next);
-    }),
-    checkout:()=>run(async()=>{
-      const items=c.items.getSnapshot();
-      const phone=c.customerPhone.getSnapshot().replace(/[\s().-]/g,'');
-      if(!items.length||!/^\+\d{8,15}$/.test(phone))throw Error('Carrito vacío o teléfono inválido');
-      for(const item of items){
-        const product=m.products.getSnapshot().find(p=>p.id===item.productId);
-        if(!product||product.displayOnly||!m.availability.getSnapshot()[item.productId])throw Error('Producto no disponible: '+item.name);
-      }
-      const next=consume(items,s.supplies.getSnapshot());
-      const ticket=createTicket(items,phone);
-      assertResult(await o.command.set({type:'create',ticket},{all:true,blocking:true}));
-      assertResult(await s.supplies.set(next,{all:true,blocking:true}));
-      await publish(m.update.getSnapshot(),next);
-      assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));
-    })
+    },
+    order:pending,
+    catalog:pending,
+    replenish:pending,
+    checkout:pending
   };
+  if(status==='loading')return <main role="status" style={{padding:24}}>Cargando catálogo...</main>;
+  if(status==='error')return <main role="alert" style={{padding:24}}><p>No se pudo cargar el catálogo: {error}</p><button onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></main>;
   return <Context.Provider value={actions}>{children}</Context.Provider>;
 }
 export default function NanoStateProvider({children}:{children:ReactNode}){
