@@ -3,28 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { categories } from '@/data/menu';
+import { useNanoState } from '@nanostate/react';
+import { useOrderGovernor,useMenuGovernor,useShopActions } from '@/providers/NanoStateProvider';
+import { statuses,type Status,type Ticket } from '@/governors/order/order.governor';
 import StockDialog from './StockDialog';
 
-const statuses = ['En preparación', 'Enviando', 'Entregado'] as const;
-type Status = typeof statuses[number];
 type Section = 'category' | 'product' | 'information';
-type Ticket = {
-  id: string;
-  time: string;
-  date: string;
-  phone: string;
-  customer: string;
-  items: { name: string; quantity: number; price: number }[];
-  status: Status;
-};
-
-const demoTickets: Ticket[] = [
-  { id: '001', date: '2026-12-07', phone: '+54 9 0000 0001', time: '12:30', customer: 'Cliente de ejemplo 1', items: [{name:'Pizza Mozzarella',quantity:2,price:2},{name:'Empanadas de carne',quantity:1,price:3}], status:'En preparación' },
-  { id: '002', date: '2026-12-07', phone: '+54 9 0000 0002', time: '12:15', customer: 'Cliente de ejemplo 2', items: [{name:'Pizza Napolitana',quantity:1,price:3}], status:'Enviando' },
-  { id: '003', date: '2026-12-07', phone: '+54 9 0000 0001', time: '11:50', customer: 'Cliente de ejemplo 1', items: [{name:'Bombones',quantity:2,price:3}], status:'Entregado' },
-  { id: '004', date: '2026-12-03', phone: '+54 9 0000 0001', time: '19:20', customer: 'Cliente de ejemplo 1', items: [{name:'Empanadas de carne',quantity:2,price:3}], status:'Entregado' }
-];
 
 const titles: Record<Section,string> = {
   category:'Agregar categoría',
@@ -132,6 +116,7 @@ function CustomerHistory({phone,tickets,onClose}:{phone:string|null;tickets:Tick
 }
 
 function CatalogForm({section,onClose}:{section:Section|null;onClose:()=>void}) {
+  const categories=useNanoState(useMenuGovernor().categories);
   return <Dialog open={section!==null} onClose={onClose} fullWidth maxWidth="sm">
     <DialogTitle sx={{color:'primary.main',fontWeight:700}}>{section&&titles[section]}</DialogTitle>
     <DialogContent>
@@ -166,7 +151,10 @@ function CatalogForm({section,onClose}:{section:Section|null;onClose:()=>void}) 
 }
 
 export default function AdminPanel() {
-  const [tickets,setTickets] = useState(demoTickets);
+  const orders=useOrderGovernor();
+  const tickets=useNanoState(orders.orders);
+  const actions=useShopActions();
+  const [orderError,setOrderError]=useState('');
   const [stockOpen,setStockOpen] = useState(false);
   const [today,setToday] = useState('2026-12-07');
   const [period,setPeriod] = useState<'today'|'previous'|'all'>('all');
@@ -193,7 +181,8 @@ export default function AdminPanel() {
   const todayCount = tickets.filter(ticket=>ticket.date===today).length;
   const previousCount = tickets.filter(ticket=>ticket.date<today).length;
   function changeStatus(id:string,status:Status) {
-    setTickets(current=>current.map(ticket=>ticket.id===id?{...ticket,status}:ticket));
+    setOrderError('');
+    void actions.order({type:'status',id,status}).catch(error=>setOrderError(error instanceof Error?error.message:'No se pudo actualizar'));
   }
   function openSection(value:Section) {
     setAnchor(null);
@@ -221,7 +210,8 @@ export default function AdminPanel() {
     <Container component="main" maxWidth="xl" sx={{flex:1,py:{xs:3,md:5},px:{xs:2,md:6}}}>
       <Typography component="h1" color="primary" fontSize={{xs:27,md:32}} fontWeight={700}>GESTIÓN DE PEDIDOS</Typography>
       <Typography color="text.secondary" mt={1} mb={3}>Consulta los tickets y actualiza el estado de cada pedido.</Typography>
-      <Alert severity="info" sx={{mb:3}}>Vista de demostración: los pedidos y cambios de estado son locales y se restablecen al recargar. No hay conexión con WhatsApp ni con el menú.</Alert>
+      <Alert severity="info" sx={{mb:3}}>Demostración integrada: los pedidos del carrito aparecen aquí durante esta sesión. No hay envío real ni persistencia.</Alert>
+      {orderError&&<Alert severity="error">{orderError}</Alert>}
       <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:2,mb:4}}>
         {statuses.map(status=><Card key={status} variant="outlined" sx={{p:2,borderColor:'#e7e0c0',borderRadius:2}}>
           <Typography color={colors[status]} fontWeight={700}>{status}</Typography>
