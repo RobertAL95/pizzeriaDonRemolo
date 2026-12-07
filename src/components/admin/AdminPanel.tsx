@@ -1,0 +1,151 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { categories } from '@/data/menu';
+
+const statuses = ['En preparación', 'Enviando', 'Entregado'] as const;
+type Status = typeof statuses[number];
+type Section = 'category' | 'product' | 'information';
+type Ticket = {
+  id: string;
+  time: string;
+  customer: string;
+  items: { name: string; quantity: number; price: number }[];
+  status: Status;
+};
+
+const demoTickets: Ticket[] = [
+  { id: '001', time: '12:30', customer: 'Cliente de ejemplo 1', items: [{name:'Pizza Mozzarella',quantity:2,price:2},{name:'Empanadas de carne',quantity:1,price:3}], status:'En preparación' },
+  { id: '002', time: '12:15', customer: 'Cliente de ejemplo 2', items: [{name:'Pizza Napolitana',quantity:1,price:3}], status:'Enviando' },
+  { id: '003', time: '11:50', customer: 'Cliente de ejemplo 3', items: [{name:'Bombones',quantity:2,price:3}], status:'Entregado' }
+];
+
+const titles: Record<Section,string> = {
+  category:'Agregar categoría',
+  product:'Agregar producto',
+  information:'Información del negocio'
+};
+const colors: Record<Status,string> = {
+  'En preparación':'#8b5100',
+  'Enviando':'#24659a',
+  'Entregado':'#007c4c'
+};
+
+function TicketCard({ticket,onChange}:{ticket:Ticket;onChange:(status:Status)=>void}) {
+  const total = ticket.items.reduce((sum,item)=>sum+item.quantity*item.price,0);
+  return <Card variant="outlined" sx={{p:2.5,borderRadius:2,borderColor:'#e7e0c0',height:'100%'}}>
+    <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+      <Typography component="h3" color="primary" fontSize={22} fontWeight={700}>Pedido #{ticket.id}</Typography>
+      <Chip size="small" label={ticket.status} sx={{color:colors[ticket.status],fontWeight:700,bgcolor:'#f1f0e4'}} />
+    </Stack>
+    <Typography variant="body2" color="text.secondary" mt={1}>{ticket.time} · {ticket.customer}</Typography>
+    <Divider sx={{my:2}}/>
+    <Stack spacing={1}>
+      {ticket.items.map(item=><Stack key={item.name} direction="row" justifyContent="space-between" gap={2}>
+        <Typography variant="body2">{item.quantity} × {item.name}</Typography>
+        <Typography variant="body2" fontWeight={700}>${(item.price*item.quantity).toFixed(2)}</Typography>
+      </Stack>)}
+    </Stack>
+    <Divider sx={{my:2}}/>
+    <Stack direction="row" justifyContent="space-between" mb={2}>
+      <Typography fontWeight={700}>Total</Typography><Typography fontWeight={700}>${total.toFixed(2)}</Typography>
+    </Stack>
+    <TextField select label="Estado del pedido" fullWidth size="small" value={ticket.status} onChange={event=>onChange(event.target.value as Status)}>
+      {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
+    </TextField>
+  </Card>;
+}
+
+function CatalogForm({section,onClose}:{section:Section|null;onClose:()=>void}) {
+  return <Dialog open={section!==null} onClose={onClose} fullWidth maxWidth="sm">
+    <DialogTitle sx={{color:'primary.main',fontWeight:700}}>{section&&titles[section]}</DialogTitle>
+    <DialogContent>
+      <Alert severity="info" sx={{mb:2}}>Maqueta: los datos no se guardan ni se publican todavía.</Alert>
+      {section==='category'&&<Stack spacing={2} sx={{pt:1}}>
+        <TextField label="Nombre de la categoría" fullWidth/>
+        <TextField label="Descripción" multiline rows={2} fullWidth/>
+        <Button component="label" variant="outlined">Seleccionar imagen<input type="file" accept="image/*" hidden/></Button>
+      </Stack>}
+      {section==='product'&&<Stack spacing={2} sx={{pt:1}}>
+        <TextField label="Nombre del producto" fullWidth/>
+        <TextField select label="Categoría" defaultValue="" fullWidth>
+          {categories.map(category=><MenuItem key={category.id} value={category.id}>{category.label}</MenuItem>)}
+        </TextField>
+        <TextField label="Precio ($)" type="number" slotProps={{htmlInput:{min:0,step:0.01}}} fullWidth/>
+        <TextField label="Ingredientes o descripción" multiline rows={3} fullWidth/>
+        <Button component="label" variant="outlined">Seleccionar fotografía<input type="file" accept="image/*" hidden/></Button>
+      </Stack>}
+      {section==='information'&&<Stack spacing={2} sx={{pt:1}}>
+        <TextField label="Nombre del negocio" defaultValue="Pizzería Don Remolo" fullWidth/>
+        <TextField label="Horario de atención" fullWidth/>
+        <TextField label="Teléfono de WhatsApp" type="tel" fullWidth/>
+        <TextField label="Información de pago y entrega" defaultValue="Pago en efectivo. Delivery coordinado vía WhatsApp." multiline rows={3} fullWidth/>
+        <TextField label="Aviso para la página de pedidos" multiline rows={2} fullWidth/>
+      </Stack>}
+    </DialogContent>
+    <DialogActions sx={{p:3}}>
+      <Button onClick={onClose}>Cerrar</Button>
+      <Button variant="contained" color="secondary" disabled>Guardar cambios</Button>
+    </DialogActions>
+  </Dialog>;
+}
+
+export default function AdminPanel() {
+  const [tickets,setTickets] = useState(demoTickets);
+  const [filter,setFilter] = useState<Status|'Todos'>('Todos');
+  const [anchor,setAnchor] = useState<HTMLElement|null>(null);
+  const [section,setSection] = useState<Section|null>(null);
+  const visible = tickets.filter(ticket=>filter==='Todos'||ticket.status===filter);
+  function changeStatus(id:string,status:Status) {
+    setTickets(current=>current.map(ticket=>ticket.id===id?{...ticket,status}:ticket));
+  }
+  function openSection(value:Section) {
+    setAnchor(null);
+    setSection(value);
+  }
+  return <Box sx={{minHeight:'100vh',display:'flex',flexDirection:'column'}}>
+    <Box component="header" sx={{bgcolor:'primary.main',color:'white'}}>
+      <Container maxWidth="xl" sx={{py:1.5,display:'flex',alignItems:'center',justifyContent:'space-between',gap:2,flexWrap:'wrap'}}>
+        <Stack direction="row" alignItems="center" spacing={1.5}>
+          <Box component="img" src="/assets/logo.jpg" alt="Don Remolo" sx={{width:46,height:46,objectFit:'contain',borderRadius:1,bgcolor:'#fff'}}/>
+          <Box><Typography fontSize={21} fontWeight={900}>DON REMOLO</Typography><Typography variant="caption">Administración</Typography></Box>
+        </Stack>
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Button component={Link} href="/" sx={{color:'white'}}>Ver menú</Button>
+          <Button variant="contained" color="secondary" id="admin-menu-button" aria-controls={anchor?'admin-menu':undefined} aria-haspopup="true" aria-expanded={Boolean(anchor)} onClick={event=>setAnchor(event.currentTarget)}>Administrar ▾</Button>
+        </Stack>
+        <Menu id="admin-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={()=>setAnchor(null)}>
+          <MenuItem onClick={()=>openSection('category')}>Agregar categoría</MenuItem>
+          <MenuItem onClick={()=>openSection('product')}>Agregar producto</MenuItem>
+          <MenuItem onClick={()=>openSection('information')}>Información del negocio</MenuItem>
+        </Menu>
+      </Container>
+    </Box>
+    <Container component="main" maxWidth="xl" sx={{flex:1,py:{xs:3,md:5},px:{xs:2,md:6}}}>
+      <Typography component="h1" color="primary" fontSize={{xs:27,md:32}} fontWeight={700}>GESTIÓN DE PEDIDOS</Typography>
+      <Typography color="text.secondary" mt={1} mb={3}>Consulta los tickets y actualiza el estado de cada pedido.</Typography>
+      <Alert severity="info" sx={{mb:3}}>Vista de demostración: los pedidos y cambios de estado son locales y se restablecen al recargar. No hay conexión con WhatsApp ni con el menú.</Alert>
+      <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:2,mb:4}}>
+        {statuses.map(status=><Card key={status} variant="outlined" sx={{p:2,borderColor:'#e7e0c0',borderRadius:2}}>
+          <Typography color={colors[status]} fontWeight={700}>{status}</Typography>
+          <Typography fontSize={34} fontWeight={700}>{tickets.filter(ticket=>ticket.status===status).length}</Typography>
+        </Card>)}
+      </Box>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} flexWrap="wrap" mb={2}>
+        <Typography component="h2" fontSize={23} fontWeight={700} color="primary">TICKETS DE PEDIDO</Typography>
+        <TextField select size="small" label="Filtrar por estado" value={filter} onChange={event=>setFilter(event.target.value as Status|'Todos')} sx={{minWidth:210,bgcolor:'white'}}>
+          <MenuItem value="Todos">Todos</MenuItem>
+          {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
+        </TextField>
+      </Stack>
+      <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)',lg:'repeat(3,1fr)'},gap:3}}>
+        {visible.map(ticket=><TicketCard key={ticket.id} ticket={ticket} onChange={status=>changeStatus(ticket.id,status)}/>)}
+      </Box>
+      {visible.length===0&&<Typography color="text.secondary" sx={{py:4,textAlign:'center'}}>No hay pedidos en este estado.</Typography>}
+    </Container>
+    <Box component="footer" sx={{bgcolor:'#e7e0c0',py:3,textAlign:'center',color:'#2f0000'}}><Typography fontSize={13}>Pizzería Don Remolo · Panel de administración</Typography></Box>
+    <CatalogForm section={section} onClose={()=>setSection(null)}/>
+  </Box>;
+}
