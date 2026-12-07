@@ -52,30 +52,49 @@ function displayDate(date:string) {
   return date.split('-').reverse().join('/');
 }
 
-function TicketCard({ticket,onChange,onHistory}:{ticket:Ticket;onChange:(status:Status)=>void;onHistory:()=>void}) {
+function Receipt({ticket}:{ticket:Ticket}) {
   const total = ticketTotal(ticket);
-  return <Card variant="outlined" sx={{p:2.5,borderRadius:2,borderColor:'#e7e0c0',height:'100%'}}>
-    <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
-      <Typography component="h3" color="primary" fontSize={22} fontWeight={700}>Pedido #{ticket.id}</Typography>
-      <Chip size="small" label={ticket.status} sx={{color:colors[ticket.status],fontWeight:700,bgcolor:'#f1f0e4'}} />
-    </Stack>
-    <Typography variant="body2" color="text.secondary" mt={1}>{displayDate(ticket.date)} · {ticket.time} · {ticket.customer}</Typography>
-    <Button size="small" onClick={onHistory} sx={{mt:1,px:0,textTransform:'none'}}>Historial: {ticket.phone}</Button>
-    <Divider sx={{my:2}}/>
-    <Stack spacing={1}>
-      {ticket.items.map(item=><Stack key={item.name} direction="row" justifyContent="space-between" gap={2}>
-        <Typography variant="body2">{item.quantity} × {item.name}</Typography>
-        <Typography variant="body2" fontWeight={700}>${(item.price*item.quantity).toFixed(2)}</Typography>
-      </Stack>)}
-    </Stack>
-    <Divider sx={{my:2}}/>
-    <Stack direction="row" justifyContent="space-between" mb={2}>
-      <Typography fontWeight={700}>Total</Typography><Typography fontWeight={700}>${total.toFixed(2)}</Typography>
-    </Stack>
-    <TextField select label="Estado del pedido" fullWidth size="small" value={ticket.status} onChange={event=>onChange(event.target.value as Status)}>
-      {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
-    </TextField>
-  </Card>;
+  return <Box sx={{fontFamily:'"Roboto Mono", "Courier New", monospace',color:'#302b24',fontSize:13,lineHeight:1.6}}>
+    <Box sx={{textAlign:'center',pb:1.5}}>
+      <Box component="img" src="/assets/logo.jpg" alt="Don Remolo" sx={{width:64,height:64,objectFit:'contain',mx:'auto',mb:1}}/>
+      <Typography sx={{fontFamily:'inherit',fontWeight:700,fontSize:17}}>PIZZERÍA DON REMOLO</Typography>
+      <Box>COMPROBANTE DE PEDIDO</Box>
+      <Box sx={{fontSize:11}}>DEMO · NO FISCAL</Box>
+    </Box>
+    <Box sx={{borderTop:'1px dashed #a8a093',borderBottom:'1px dashed #a8a093',py:1.5}}>
+      <Box sx={{fontWeight:700,fontSize:18}}>PEDIDO #{ticket.id}</Box>
+      <Box>Fecha: {displayDate(ticket.date)} {ticket.time}</Box>
+      <Box>Cliente: {ticket.customer}</Box>
+      <Box>Tel: {ticket.phone}</Box>
+    </Box>
+    <Box sx={{display:'grid',gridTemplateColumns:'32px minmax(0,1fr) auto',gap:1,py:1,fontWeight:700}}>
+      <Box>CANT</Box><Box>PRODUCTO</Box><Box>IMPORTE</Box>
+    </Box>
+    {ticket.items.map(item=><Box key={item.name} sx={{display:'grid',gridTemplateColumns:'32px minmax(0,1fr) auto',gap:1,py:0.5}}>
+      <Box>{item.quantity}</Box><Box>{item.name}<Box sx={{fontSize:11,color:'#675f53'}}>Unit. ${item.price.toFixed(2)}</Box></Box><Box>${(item.quantity*item.price).toFixed(2)}</Box>
+    </Box>)}
+    <Box sx={{borderTop:'1px dashed #a8a093',borderBottom:'1px dashed #a8a093',mt:1,py:1.5,display:'flex',justifyContent:'space-between',gap:1,fontWeight:700,fontSize:20}}>
+      <Box>TOTAL</Box><Box>${total.toFixed(2)}</Box>
+    </Box>
+    <Box sx={{textAlign:'center',pt:1.5,fontSize:12}}>Pago: efectivo · Delivery<br/>¡Gracias por su preferencia!</Box>
+  </Box>;
+}
+
+function TicketCard({ticket,onChange,onHistory}:{ticket:Ticket;onChange:(status:Status)=>void;onHistory:()=>void}) {
+  return <Box sx={{minWidth:0,width:'100%',maxWidth:420,mx:'auto',filter:'drop-shadow(0 3px 4px #0002)',display:'flex',flexDirection:'column'}}>
+    <Box aria-hidden="true" sx={{height:8,bgcolor:'#fffdf7',clipPath:'polygon(0 100%, 0 0, 100% 0, 100% 100%)',background:'linear-gradient(135deg, transparent 5px, #fffdf7 0) 0 0/14px 14px, linear-gradient(225deg, transparent 5px, #fffdf7 0) 0 0/14px 14px'}}/>
+    <Box sx={{bgcolor:'#fffdf7',px:{xs:2,md:3},py:2.5,flex:1}}>
+      <Receipt ticket={ticket}/>
+      <Stack spacing={1.5} sx={{mt:2,pt:2,borderTop:'1px dashed #a8a093'}}>
+        <Chip size="small" label={ticket.status} sx={{alignSelf:'center',color:colors[ticket.status],fontWeight:700,bgcolor:'#f1f0e4'}}/>
+        <TextField select label="Estado del pedido" fullWidth size="small" value={ticket.status} onChange={event=>onChange(event.target.value as Status)}>
+          {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
+        </TextField>
+        <Button size="small" onClick={onHistory} sx={{textTransform:'none'}}>Ver historial del cliente</Button>
+      </Stack>
+    </Box>
+    <Box aria-hidden="true" sx={{height:8,background:'linear-gradient(135deg, #fffdf7 50%, transparent 0) 0 0/14px 8px repeat-x, linear-gradient(225deg, #fffdf7 50%, transparent 0) 0 0/14px 8px repeat-x'}}/>
+  </Box>;
 }
 
 function CustomerHistory({phone,tickets,onClose}:{phone:string|null;tickets:Ticket[];onClose:()=>void}) {
