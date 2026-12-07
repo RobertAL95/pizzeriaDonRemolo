@@ -9,7 +9,7 @@ export function getDemoMenu(stock: DemoStock = {ham:false,cheese:true}): MenuSna
     const needsHam = product.id==='jamon' || product.id==='emp-jamon';
     return [product.id, !product.displayOnly && (!needsCheese || stock.cheese) && (!needsHam || stock.ham)];
   }));
-  return {categories:[...categories],products:[...products],availability};
+  return {categories:[...categories],products:[...products],availability,demoStock:{...stock}};
 }
 
 // A future HTTP or WebSocket adapter will deliver the same snapshot shape.
