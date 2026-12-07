@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { categories } from '@/data/menu';
+import StockDialog from './StockDialog';
 
 const statuses = ['En preparación', 'Enviando', 'Entregado'] as const;
 type Status = typeof statuses[number];
@@ -166,6 +167,7 @@ function CatalogForm({section,onClose}:{section:Section|null;onClose:()=>void}) 
 
 export default function AdminPanel() {
   const [tickets,setTickets] = useState(demoTickets);
+  const [stockOpen,setStockOpen] = useState(false);
   const [today,setToday] = useState('2026-12-07');
   const [period,setPeriod] = useState<'today'|'previous'|'all'>('all');
   useEffect(()=>{
@@ -206,6 +208,7 @@ export default function AdminPanel() {
         </Stack>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <Button component={Link} href="/" sx={{color:'white'}}>Ver menú</Button>
+          <Button variant="outlined" onClick={()=>setStockOpen(true)} sx={{color:'white',borderColor:'white','&:hover':{borderColor:'white',bgcolor:'#ffffff15'}}}>Stock de insumos</Button>
           <Button variant="contained" color="secondary" id="admin-menu-button" aria-controls={anchor?'admin-menu':undefined} aria-haspopup="true" aria-expanded={Boolean(anchor)} onClick={event=>setAnchor(event.currentTarget)}>Administrar ▾</Button>
         </Stack>
         <Menu id="admin-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={()=>setAnchor(null)}>
@@ -257,6 +260,7 @@ export default function AdminPanel() {
     </Container>
     <Box component="footer" sx={{bgcolor:'#e7e0c0',py:3,textAlign:'center',color:'#2f0000'}}><Typography fontSize={13}>Pizzería Don Remolo · Panel de administración</Typography></Box>
     <CustomerHistory phone={historyPhone} tickets={tickets} onClose={()=>setHistoryPhone(null)}/>
+    <StockDialog open={stockOpen} onClose={()=>setStockOpen(false)}/>
     <CatalogForm section={section} onClose={()=>setSection(null)}/>
   </Box>;
 }
