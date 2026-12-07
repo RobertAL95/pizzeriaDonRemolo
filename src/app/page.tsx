@@ -5,7 +5,7 @@ import Shell from '@/components/Shell';
 import ProductImage from '@/components/ProductImage';
 import { useNanoState } from '@nanostate/react';
 import { useMenuGovernor } from '@/providers/NanoStateProvider';
-import MenuDemoControls from '@/components/MenuDemoControls';
+
 export default function Home() {
   const categories = useNanoState(useMenuGovernor().categories);
   return <Shell active="">
@@ -16,6 +16,6 @@ export default function Home() {
         <ProductImage file={c.image} alt={c.label} height={190}/>
       </CardActionArea></Card>)}
     </Box>
-    <MenuDemoControls/>
+
   </Shell>;
 }
