@@ -14,7 +14,7 @@ export default function Confirmation(){
       {order.items.map((item,index)=><Typography key={index}>{item.quantity} × {item.name} · ${(item.price*item.quantity).toFixed(2)}</Typography>)}
       <Typography fontWeight={700}>Total: ${order.items.reduce((sum,item)=>sum+item.quantity*item.price,0).toFixed(2)}</Typography>
     </Paper>:<Typography mt={2}>No hay un pedido reciente.</Typography>}
-    <Alert severity="info" sx={{mt:2}}>Pedido de demostración registrado en el panel de esta sesión. No se ha enviado WhatsApp.</Alert>
+    <Alert severity="info" sx={{mt:2}}>Pedido de demostración registrado en el servidor. No se ha enviado WhatsApp.</Alert>
     <Button component={Link} href="/" variant="contained" sx={{mt:3}}>Volver al menú</Button><Button component={Link} href="/admin" sx={{mt:3}}>Ver administrador</Button>
   </Box></Shell>;
 }
