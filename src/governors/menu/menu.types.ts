@@ -6,4 +6,5 @@ export type MenuSnapshot = {
   categories: MenuCategory[];
   products: Product[];
   availability: Availability;
+  demoStock?: { ham:boolean; cheese:boolean };
 };
