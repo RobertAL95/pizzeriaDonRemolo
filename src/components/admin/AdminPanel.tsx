@@ -155,6 +155,7 @@ export default function AdminPanel() {
   const tickets=useNanoState(orders.orders);
   const actions=useShopActions();
   const [orderError,setOrderError]=useState('');
+  const [historyTickets,setHistoryTickets]=useState<Ticket[]>([]);
   const [stockOpen,setStockOpen] = useState(false);
   const [today,setToday] = useState('2026-12-07');
   const [period,setPeriod] = useState<'today'|'previous'|'all'>('all');
@@ -169,11 +170,12 @@ export default function AdminPanel() {
   const [section,setSection] = useState<Section|null>(null);
   const [search,setSearch] = useState('');
   const [historyPhone,setHistoryPhone] = useState<string|null>(null);
+  useEffect(()=>{let active=true;setHistoryTickets([]);if(historyPhone)void actions.history(historyPhone).then(data=>{if(active)setHistoryTickets(data);}).catch(e=>{if(active)setOrderError(e instanceof Error?e.message:'No se pudo consultar el historial');});return ()=>{active=false;};},[historyPhone,tickets]);
   const query = search.trim();
   const digits = phoneDigits(query);
   const visible = tickets.filter(ticket=>{
     const matchesStatus = filter==='Todos'||ticket.status===filter;
-    const matchesSearch = !query || ticket.id.includes(query.replace(/^#/,'')) || (digits.length>0 && /^[+\d\s().-]+$/.test(query) && phoneDigits(ticket.phone).includes(digits));
+    const matchesSearch = !query || ticket.id.toLowerCase().includes(query.replace(/^#/,'').toLowerCase()) || (digits.length>0 && /^[+\d\s().-]+$/.test(query) && phoneDigits(ticket.phone).includes(digits));
     const matchesPeriod = period==='all' || (period==='today' ? ticket.date===today : ticket.date<today);
     return matchesStatus && matchesSearch && matchesPeriod;
   });
@@ -196,7 +198,7 @@ export default function AdminPanel() {
           <Box><Typography fontSize={21} fontWeight={900}>DON REMOLO</Typography><Typography variant="caption">Administración</Typography></Box>
         </Stack>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-          <Button component={Link} href="/" sx={{color:'white'}}>Ver menú</Button>
+          <Button component={Link} href="/" sx={{color:'white'}}>Ver menú</Button><Button sx={{color:'white'}} onClick={()=>void actions.logout()}>Cerrar sesión</Button>
           <Button variant="outlined" onClick={()=>setStockOpen(true)} sx={{color:'white',borderColor:'white','&:hover':{borderColor:'white',bgcolor:'#ffffff15'}}}>Stock de insumos</Button>
           <Button variant="contained" color="secondary" id="admin-menu-button" aria-controls={anchor?'admin-menu':undefined} aria-haspopup="true" aria-expanded={Boolean(anchor)} onClick={event=>setAnchor(event.currentTarget)}>Administrar ▾</Button>
         </Stack>
@@ -210,7 +212,7 @@ export default function AdminPanel() {
     <Container component="main" maxWidth="xl" sx={{flex:1,py:{xs:3,md:5},px:{xs:2,md:6}}}>
       <Typography component="h1" color="primary" fontSize={{xs:27,md:32}} fontWeight={700}>GESTIÓN DE PEDIDOS</Typography>
       <Typography color="text.secondary" mt={1} mb={3}>Consulta los tickets y actualiza el estado de cada pedido.</Typography>
-      <Alert severity="info" sx={{mb:3}}>Demostración integrada: los pedidos del carrito aparecen aquí durante esta sesión. No hay envío real ni persistencia.</Alert>
+      <Alert severity="info" sx={{mb:3}}>Demostración integrada: pedidos persistidos en PostgreSQL. No hay envío real.</Alert>
       {orderError&&<Alert severity="error">{orderError}</Alert>}
       <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:2,mb:4}}>
         {statuses.map(status=><Card key={status} variant="outlined" sx={{p:2,borderColor:'#e7e0c0',borderRadius:2}}>
@@ -249,7 +251,7 @@ export default function AdminPanel() {
       {visible.length===0&&<Typography color="text.secondary" sx={{py:4,textAlign:'center'}}>No hay pedidos que coincidan con los filtros seleccionados.</Typography>}
     </Container>
     <Box component="footer" sx={{bgcolor:'#e7e0c0',py:3,textAlign:'center',color:'#2f0000'}}><Typography fontSize={13}>Pizzería Don Remolo · Panel de administración</Typography></Box>
-    <CustomerHistory phone={historyPhone} tickets={tickets} onClose={()=>setHistoryPhone(null)}/>
+    <CustomerHistory phone={historyPhone} tickets={historyTickets} onClose={()=>setHistoryPhone(null)}/>
     <StockDialog open={stockOpen} onClose={()=>setStockOpen(false)}/>
     <CatalogForm section={section} onClose={()=>setSection(null)}/>
   </Box>;
