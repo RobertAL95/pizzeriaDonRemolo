@@ -11,15 +11,18 @@ type Section = 'category' | 'product' | 'information';
 type Ticket = {
   id: string;
   time: string;
+  date: string;
+  phone: string;
   customer: string;
   items: { name: string; quantity: number; price: number }[];
   status: Status;
 };
 
 const demoTickets: Ticket[] = [
-  { id: '001', time: '12:30', customer: 'Cliente de ejemplo 1', items: [{name:'Pizza Mozzarella',quantity:2,price:2},{name:'Empanadas de carne',quantity:1,price:3}], status:'En preparación' },
-  { id: '002', time: '12:15', customer: 'Cliente de ejemplo 2', items: [{name:'Pizza Napolitana',quantity:1,price:3}], status:'Enviando' },
-  { id: '003', time: '11:50', customer: 'Cliente de ejemplo 3', items: [{name:'Bombones',quantity:2,price:3}], status:'Entregado' }
+  { id: '001', date: '2026-12-07', phone: '+54 9 0000 0001', time: '12:30', customer: 'Cliente de ejemplo 1', items: [{name:'Pizza Mozzarella',quantity:2,price:2},{name:'Empanadas de carne',quantity:1,price:3}], status:'En preparación' },
+  { id: '002', date: '2026-12-07', phone: '+54 9 0000 0002', time: '12:15', customer: 'Cliente de ejemplo 2', items: [{name:'Pizza Napolitana',quantity:1,price:3}], status:'Enviando' },
+  { id: '003', date: '2026-12-07', phone: '+54 9 0000 0001', time: '11:50', customer: 'Cliente de ejemplo 1', items: [{name:'Bombones',quantity:2,price:3}], status:'Entregado' },
+  { id: '004', date: '2026-12-03', phone: '+54 9 0000 0001', time: '19:20', customer: 'Cliente de ejemplo 1', items: [{name:'Empanadas de carne',quantity:2,price:3}], status:'Entregado' }
 ];
 
 const titles: Record<Section,string> = {
@@ -33,14 +36,27 @@ const colors: Record<Status,string> = {
   'Entregado':'#007c4c'
 };
 
-function TicketCard({ticket,onChange}:{ticket:Ticket;onChange:(status:Status)=>void}) {
-  const total = ticket.items.reduce((sum,item)=>sum+item.quantity*item.price,0);
+function phoneDigits(value:string) {
+  return value.replace(/\D/g,'');
+}
+
+function ticketTotal(ticket:Ticket) {
+  return ticket.items.reduce((sum,item)=>sum+item.quantity*item.price,0);
+}
+
+function displayDate(date:string) {
+  return date.split('-').reverse().join('/');
+}
+
+function TicketCard({ticket,onChange,onHistory}:{ticket:Ticket;onChange:(status:Status)=>void;onHistory:()=>void}) {
+  const total = ticketTotal(ticket);
   return <Card variant="outlined" sx={{p:2.5,borderRadius:2,borderColor:'#e7e0c0',height:'100%'}}>
     <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
       <Typography component="h3" color="primary" fontSize={22} fontWeight={700}>Pedido #{ticket.id}</Typography>
       <Chip size="small" label={ticket.status} sx={{color:colors[ticket.status],fontWeight:700,bgcolor:'#f1f0e4'}} />
     </Stack>
-    <Typography variant="body2" color="text.secondary" mt={1}>{ticket.time} · {ticket.customer}</Typography>
+    <Typography variant="body2" color="text.secondary" mt={1}>{displayDate(ticket.date)} · {ticket.time} · {ticket.customer}</Typography>
+    <Button size="small" onClick={onHistory} sx={{mt:1,px:0,textTransform:'none'}}>Historial: {ticket.phone}</Button>
     <Divider sx={{my:2}}/>
     <Stack spacing={1}>
       {ticket.items.map(item=><Stack key={item.name} direction="row" justifyContent="space-between" gap={2}>
@@ -56,6 +72,39 @@ function TicketCard({ticket,onChange}:{ticket:Ticket;onChange:(status:Status)=>v
       {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
     </TextField>
   </Card>;
+}
+
+function CustomerHistory({phone,tickets,onClose}:{phone:string|null;tickets:Ticket[];onClose:()=>void}) {
+  const history = phone===null ? [] : tickets.filter(ticket=>phoneDigits(ticket.phone)===phoneDigits(phone))
+    .sort((a,b)=>(b.date+' '+b.time).localeCompare(a.date+' '+a.time));
+  const total = history.reduce((sum,ticket)=>sum+ticketTotal(ticket),0);
+  return <Dialog open={phone!==null} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="history-title">
+    <DialogTitle id="history-title" sx={{color:'primary.main',fontWeight:700}}>Historial del cliente</DialogTitle>
+    <DialogContent>
+      <Typography color="text.secondary" mb={2}>Teléfono: {phone}</Typography>
+      <Box sx={{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:2,mb:3}}>
+        <Card variant="outlined" sx={{p:2,bgcolor:'#f1f0e4'}}><Typography variant="body2">Pedidos registrados</Typography><Typography fontSize={26} fontWeight={700}>{history.length}</Typography></Card>
+        <Card variant="outlined" sx={{p:2,bgcolor:'#f1f0e4'}}><Typography variant="body2">Importe acumulado</Typography><Typography fontSize={26} fontWeight={700}>${total.toFixed(2)}</Typography></Card>
+      </Box>
+      <Stack spacing={2}>
+        {history.map(ticket=><Card key={ticket.id} variant="outlined" sx={{p:2,borderColor:'#e7e0c0'}}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+            <Typography color="primary" fontWeight={700}>Pedido #{ticket.id}</Typography>
+            <Chip size="small" label={ticket.status} sx={{color:colors[ticket.status],fontWeight:700}}/>
+          </Stack>
+          <Typography variant="body2" color="text.secondary">{displayDate(ticket.date)} · {ticket.time}</Typography>
+          <Divider sx={{my:1.5}}/>
+          {ticket.items.map(item=><Stack key={item.name} direction="row" justifyContent="space-between" gap={2}>
+            <Typography variant="body2">{item.quantity} × {item.name}</Typography>
+            <Typography variant="body2">${(item.quantity*item.price).toFixed(2)}</Typography>
+          </Stack>)}
+          <Typography align="right" fontWeight={700} mt={1}>Total: ${ticketTotal(ticket).toFixed(2)}</Typography>
+        </Card>)}
+        {history.length===0&&<Typography color="text.secondary">No hay pedidos asociados a este número.</Typography>}
+      </Stack>
+    </DialogContent>
+    <DialogActions sx={{p:2}}><Button onClick={onClose} variant="contained" color="secondary">Cerrar historial</Button></DialogActions>
+  </Dialog>;
 }
 
 function CatalogForm({section,onClose}:{section:Section|null;onClose:()=>void}) {
@@ -97,7 +146,15 @@ export default function AdminPanel() {
   const [filter,setFilter] = useState<Status|'Todos'>('Todos');
   const [anchor,setAnchor] = useState<HTMLElement|null>(null);
   const [section,setSection] = useState<Section|null>(null);
-  const visible = tickets.filter(ticket=>filter==='Todos'||ticket.status===filter);
+  const [search,setSearch] = useState('');
+  const [historyPhone,setHistoryPhone] = useState<string|null>(null);
+  const query = search.trim();
+  const digits = phoneDigits(query);
+  const visible = tickets.filter(ticket=>{
+    const matchesStatus = filter==='Todos'||ticket.status===filter;
+    const matchesSearch = !query || ticket.id.includes(query.replace(/^#/,'')) || (digits.length>0 && /^[+\d\s().-]+$/.test(query) && phoneDigits(ticket.phone).includes(digits));
+    return matchesStatus && matchesSearch;
+  });
   function changeStatus(id:string,status:Status) {
     setTickets(current=>current.map(ticket=>ticket.id===id?{...ticket,status}:ticket));
   }
@@ -135,17 +192,19 @@ export default function AdminPanel() {
       </Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} flexWrap="wrap" mb={2}>
         <Typography component="h2" fontSize={23} fontWeight={700} color="primary">TICKETS DE PEDIDO</Typography>
+        <TextField size="small" label="Buscar teléfono o pedido" placeholder="Ej. 001 o +54..." value={search} onChange={event=>setSearch(event.target.value)} sx={{minWidth:240,bgcolor:'white'}}/>
         <TextField select size="small" label="Filtrar por estado" value={filter} onChange={event=>setFilter(event.target.value as Status|'Todos')} sx={{minWidth:210,bgcolor:'white'}}>
           <MenuItem value="Todos">Todos</MenuItem>
           {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
         </TextField>
       </Stack>
       <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)',lg:'repeat(3,1fr)'},gap:3}}>
-        {visible.map(ticket=><TicketCard key={ticket.id} ticket={ticket} onChange={status=>changeStatus(ticket.id,status)}/>)}
+        {visible.map(ticket=><TicketCard key={ticket.id} ticket={ticket} onChange={status=>changeStatus(ticket.id,status)} onHistory={()=>setHistoryPhone(ticket.phone)}/>)}
       </Box>
-      {visible.length===0&&<Typography color="text.secondary" sx={{py:4,textAlign:'center'}}>No hay pedidos en este estado.</Typography>}
+      {visible.length===0&&<Typography color="text.secondary" sx={{py:4,textAlign:'center'}}>No hay pedidos que coincidan con la búsqueda y el estado.</Typography>}
     </Container>
     <Box component="footer" sx={{bgcolor:'#e7e0c0',py:3,textAlign:'center',color:'#2f0000'}}><Typography fontSize={13}>Pizzería Don Remolo · Panel de administración</Typography></Box>
+    <CustomerHistory phone={historyPhone} tickets={tickets} onClose={()=>setHistoryPhone(null)}/>
     <CatalogForm section={section} onClose={()=>setSection(null)}/>
   </Box>;
 }
