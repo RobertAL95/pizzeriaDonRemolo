@@ -1,72 +1,119 @@
 'use client';
-import { createContext,useContext,useEffect,useState,type ReactNode } from 'react';
-import { createGovernor } from '@nanostate/react';
-import { menuGovernor } from '@/governors/menu/menu.governor';
-import { cartGovernor,type CartCommand } from '@/governors/cart/cart.governor';
-import { orderGovernor,type OrderCommand } from '@/governors/order/order.governor';
-import { stockGovernor,type Supply } from '@/governors/stock/stock.governor';
-import { fetchMenu } from '@/services/menu.service';
-import type { MenuSnapshot } from '@/governors/menu/menu.types';
-
-const menu=createGovernor(menuGovernor);
-const cart=createGovernor(cartGovernor);
-const order=createGovernor(orderGovernor);
-const stock=createGovernor(stockGovernor);
-export const useMenuGovernor=menu.useGovernor;
-export const useCartGovernor=cart.useGovernor;
-export const useOrderGovernor=order.useGovernor;
-export const useStockGovernor=stock.useGovernor;
+import {createContext,useContext,useEffect,useState,useRef,type ReactNode} from 'react';
+import {createGovernor,useNanoState} from '@nanostate/react';
+import {menuGovernor} from '@/governors/menu/menu.governor';
+import {cartGovernor,type CartCommand} from '@/governors/cart/cart.governor';
+import {orderGovernor,type OrderCommand,type Ticket} from '@/governors/order/order.governor';
+import {stockGovernor,type Supply} from '@/governors/stock/stock.governor';
+import {authGovernor} from '@/governors/auth/auth.governor';
+import {fetchMenu} from '@/services/menu.service';
+import {login} from '@/services/auth.service';
+import {createOrder,fetchOrders,updateStatus} from '@/services/order.service';
+import {fetchStock,replenishStock} from '@/services/inventory.service';
+import {connectShop} from '@/network/websocket';
+import type {MenuSnapshot} from '@/governors/menu/menu.types';
+const menu=createGovernor(menuGovernor),cart=createGovernor(cartGovernor),order=createGovernor(orderGovernor),stock=createGovernor(stockGovernor),auth=createGovernor(authGovernor);
+export const useMenuGovernor=menu.useGovernor,useCartGovernor=cart.useGovernor,useOrderGovernor=order.useGovernor,useStockGovernor=stock.useGovernor,useAuthGovernor=auth.useGovernor;
 type Actions={
-  cart:(command:CartCommand)=>Promise<void>;
-  checkout:()=>Promise<void>;
-  order:(command:OrderCommand)=>Promise<void>;
-  replenish:(supply:Supply,amount:number)=>Promise<void>;
-  catalog:(snapshot:MenuSnapshot)=>Promise<void>;
+ cart:(command:CartCommand)=>Promise<void>;checkout:()=>Promise<void>;order:(command:OrderCommand)=>Promise<void>;
+ replenish:(supply:Supply,amount:number)=>Promise<void>;catalog:(snapshot:MenuSnapshot)=>Promise<void>;
+ login:(email:string,password:string)=>Promise<void>;logout:()=>Promise<void>;history:(phone:string)=>Promise<Ticket[]>;
 };
 const Context=createContext<Actions|null>(null);
 export function useShopActions(){const value=useContext(Context);if(!value)throw Error('Shop provider missing');return value;}
-function assertResult(result:{status:string;error?:unknown}){
-  if(!['completed','silent','unchanged'].includes(result.status))throw result.error??Error('Operación no completada');
-}
+function assertResult(result:{status:string;error?:unknown}){if(!['completed','silent','unchanged'].includes(result.status))throw result.error??Error('Operación no completada');}
 function Coordinator({children}:{children:ReactNode}){
-  const m=useMenuGovernor(),c=useCartGovernor();
-  const [attempt,setAttempt]=useState(0);
-  const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
-  const [error,setError]=useState('');
-  useEffect(()=>{
-    const abort=new AbortController();
-    setStatus('loading');
-    async function load(){
-      try{
-        const snapshot=await fetchMenu(abort.signal);
-        if(abort.signal.aborted)return;
-        assertResult(await m.update.set(snapshot,{all:true,blocking:true}));
-        if(!abort.signal.aborted)setStatus('ready');
-      }catch(error){
-        if(!abort.signal.aborted){setError(error instanceof Error?error.message:'No se pudo conectar');setStatus('error');}
-      }
-    }
-    void load();
-    return ()=>abort.abort();
-  },[m,attempt]);
-  const pending=async()=>{throw Error('Operación pendiente de integración con el servidor');};
-  const actions:Actions={
-    cart:async command=>{
-      if(command.type==='add'){
-        const product=m.products.getSnapshot().find(p=>p.id===command.item.productId);
-        if(!product||product.displayOnly||!m.availability.getSnapshot()[product.id])throw Error('Producto no disponible');
-      }
-      assertResult(await c.command.set(command,{all:true,blocking:true}));
-    },
-    order:pending,
-    catalog:pending,
-    replenish:pending,
-    checkout:pending
-  };
-  if(status==='loading')return <main role="status" style={{padding:24}}>Cargando catálogo...</main>;
-  if(status==='error')return <main role="alert" style={{padding:24}}><p>No se pudo cargar el catálogo: {error}</p><button onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></main>;
-  return <Context.Provider value={actions}>{children}</Context.Provider>;
+ const m=useMenuGovernor(),c=useCartGovernor(),o=useOrderGovernor(),s=useStockGovernor(),a=useAuthGovernor();
+ const token=useNanoState(a.token);
+ const [attempt,setAttempt]=useState(0),[status,setStatus]=useState<'loading'|'ready'|'error'>('loading'),[error,setError]=useState('');
+ const [syncError,setSyncError]=useState('');
+ const queue=useRef<Promise<void>>(Promise.resolve());
+ const checkoutId=useRef<{key:string;id:string}|null>(null);
+ const expiresAt=useRef(0);
+ function run(task:()=>Promise<void>){const next=queue.current.then(task);queue.current=next.catch(()=>{});return next;}
+ function requireToken(){const value=a.token.getSnapshot();if(!value)throw Error('Autenticación requerida');return value;}
+ async function refreshMenu(){assertResult(await m.update.set(await fetchMenu(),{all:true,blocking:true}));}
+ async function refreshStock(t:string){const data=await fetchStock(t);if(a.token.getSnapshot()===t)assertResult(await s.supplies.set(data,{all:true,blocking:true}));}
+ async function refreshOrders(t:string){const data=await fetchOrders(t);if(a.token.getSnapshot()===t)assertResult(await o.orders.set(data,{silent:true}));}
+ async function logout(){
+  assertResult(await a.session.set(null,{all:true,blocking:true}));
+  assertResult(await o.orders.set([],{silent:true}));assertResult(await s.supplies.set([],{silent:true}));
+ }
+ useEffect(()=>{
+  const abort=new AbortController();setStatus('loading');
+  void (async()=>{try{const snapshot=await fetchMenu(abort.signal);if(abort.signal.aborted)return;assertResult(await m.update.set(snapshot,{all:true,blocking:true}));if(!abort.signal.aborted)setStatus('ready');}catch(e){if(!abort.signal.aborted){setError(e instanceof Error?e.message:'No se pudo conectar');setStatus('error');}}})();
+  return ()=>abort.abort();
+ },[m,attempt]);
+ useEffect(()=>{
+  if(status!=='ready')return;
+  let active=true,scheduled=false;
+  const dirty=new Set<string>();
+  function flush(){
+   if(scheduled)return;scheduled=true;
+   void run(async()=>{
+    scheduled=false;if(!active)return;
+    const batch=new Set(dirty);dirty.clear();
+    try{
+     if(batch.has('menu'))await refreshMenu();
+     if(token&&a.token.getSnapshot()===token){if(batch.has('stock'))await refreshStock(token);if(batch.has('orders'))await refreshOrders(token);}
+     if(active)setSyncError('');
+    }catch(e){if(active)setSyncError(e instanceof Error?e.message:'Error de sincronización');}
+   });
+  }
+  function all(){dirty.add('menu');if(token){dirty.add('stock');dirty.add('orders');}flush();}
+  const disconnect=connectShop(token,event=>{
+   if(event==='catalog.updated'||event==='availability.updated')dirty.add('menu');
+   if(event==='stock.updated')dirty.add('stock');
+   if(event==='order.created'||event==='order.updated')dirty.add('orders');
+   if(event==='authenticated'){dirty.add('stock');dirty.add('orders');}
+   flush();
+  },all,()=>{if(active&&a.token.getSnapshot()===token)void run(logout).catch(()=>{});});
+  // REST hydration does not depend on the socket being available.
+  all();
+  const onFocus=()=>all();window.addEventListener('focus',onFocus);
+  const expiry=token?setTimeout(()=>{if(a.token.getSnapshot()===token)void run(logout).catch(()=>{});},Math.max(0,expiresAt.current-Date.now())):undefined;
+  return ()=>{active=false;disconnect();clearTimeout(expiry);window.removeEventListener('focus',onFocus);};
+ // Stable governor ports; token changes replace the connection.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[m,c,o,s,a,token,status]);
+ async function reconcile(task:()=>Promise<void>){try{await task();setSyncError('');}catch(e){setSyncError(e instanceof Error?e.message:'No se pudo sincronizar');}}
+ const actions:Actions={
+  login:(email,password)=>run(async()=>{const result=await login(email,password);expiresAt.current=Date.now()+result.expiresIn*1000;assertResult(await a.session.set(result.token,{all:true,blocking:true}));}),
+  logout:()=>run(logout),
+  history:phone=>fetchOrders(requireToken(),phone),
+  cart:command=>run(async()=>{
+   if(command.type==='add'){const product=m.products.getSnapshot().find(p=>p.id===command.item.productId);if(!product||product.displayOnly||!m.availability.getSnapshot()[product.id])throw Error('Producto no disponible');}
+   assertResult(await c.command.set(command,{all:true,blocking:true}));
+  }),
+  order:command=>run(async()=>{
+   if(command.type!=='status')throw Error('Utiliza el carrito para crear pedidos');
+   const t=requireToken();await updateStatus(t,command.id,command.status);
+   assertResult(await o.command.set(command,{all:true,blocking:true}));
+   await reconcile(()=>refreshOrders(t));
+  }),
+  catalog:async()=>{throw Error('Edición de catálogo pendiente');},
+  replenish:(supply,amount)=>run(async()=>{
+   const t=requireToken();const saved=await replenishStock(t,supply,amount);
+   const previous=s.supplies.getSnapshot();
+   assertResult(await s.supplies.set([...previous.filter(i=>i.id!==saved.id),saved],{all:true,blocking:true}));
+   await reconcile(async()=>{await refreshStock(t);await refreshMenu();});
+  }),
+  checkout:()=>run(async()=>{
+   const items=c.items.getSnapshot(),phone=c.customerPhone.getSnapshot().replace(/[\s().-]/g,'');
+   if(!items.length||!/^\+[1-9]\d{7,14}$/.test(phone))throw Error('Carrito vacío o teléfono inválido');
+   const key=JSON.stringify({phone,items});
+   if(checkoutId.current?.key!==key)checkoutId.current={key,id:crypto.randomUUID()};
+   const ticket=await createOrder(checkoutId.current.id,phone,items);
+   assertResult(await o.order.set(ticket,{silent:true}));
+   assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));
+   checkoutId.current=null;
+   await reconcile(refreshMenu);
+  })
+ };
+ if(status==='loading')return <main role="status" style={{padding:24}}>Cargando catálogo...</main>;
+ if(status==='error')return <main role="alert" style={{padding:24}}><p>No se pudo cargar el catálogo: {error}</p><button onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></main>;
+ return <Context.Provider value={actions}>{syncError&&<div role="alert" style={{padding:8,background:'#fff3cd',color:'#503900'}}>Sincronización: {syncError}. Vuelve a enfocar la ventana para reintentar.</div>}{children}</Context.Provider>;
 }
 export default function NanoStateProvider({children}:{children:ReactNode}){
-  return <menu.Provider><cart.Provider><order.Provider><stock.Provider><Coordinator>{children}</Coordinator></stock.Provider></order.Provider></cart.Provider></menu.Provider>;
+ return <auth.Provider><menu.Provider><cart.Provider><order.Provider><stock.Provider><Coordinator>{children}</Coordinator></stock.Provider></order.Provider></cart.Provider></menu.Provider></auth.Provider>;
 }
