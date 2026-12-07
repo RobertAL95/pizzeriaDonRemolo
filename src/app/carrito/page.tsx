@@ -16,7 +16,7 @@ export default function Cart(){
   async function run(task:()=>Promise<unknown>){setBusy(true);setError('');try{await task();}catch(e){setError(e instanceof Error?e.message:'Operación no completada');}finally{setBusy(false);}}
   return <Shell active="carrito">
     <Typography component="h1" color="primary" fontSize={32} fontWeight={700} mb={2}>CARRITO DE COMPRA</Typography>
-    <Alert severity="info" sx={{mb:2}}>Demostración local. Usa un teléfono ficticio; no se envían pedidos reales.</Alert>
+    <Alert severity="info" sx={{mb:2}}>Demostración conectada al servidor. Usa un teléfono ficticio; no se envía WhatsApp.</Alert>
     {error&&<Alert severity="error" sx={{mb:2}}>{error}</Alert>}
     {!items.length&&<Typography>El carrito está vacío.</Typography>}
     <Stack spacing={1}>{items.map(item=><Card key={item.id} sx={{display:'grid',gridTemplateColumns:{xs:'65px 1fr',md:'100px 2fr 1fr 1fr 100px'},alignItems:'center',gap:2,p:1.5}}>
