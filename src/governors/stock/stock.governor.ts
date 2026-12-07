@@ -13,7 +13,7 @@ export const initialSupplies:Supply[]=[
 ];
 export const available=(s:Supply)=>Math.max(0,s.received-s.consumed);
 export const stockGovernor=govern('StockGovernor',({state})=>{
-  const supplies=state('supplies',initialSupplies);
+  const supplies=state<Supply[]>('supplies',[]);
   supplies.signal(0,'Validate stock',({value})=>{
     if(value.some(s=>!Number.isFinite(s.received)||!Number.isFinite(s.consumed)||s.received<s.consumed||s.consumed<0))throw Error('Stock inválido');
   });
