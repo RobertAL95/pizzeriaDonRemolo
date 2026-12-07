@@ -19,7 +19,9 @@
     "@mui/material-nextjs": "^7.0.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",
-    "@emotion/cache": "^11.14.0"
+    "@emotion/cache": "^11.14.0",
+    "@nanostate/core": "0.1.0-alpha.1",
+    "@nanostate/react": "0.1.0-alpha.1"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

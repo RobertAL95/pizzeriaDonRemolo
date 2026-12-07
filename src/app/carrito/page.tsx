@@ -1,25 +1,34 @@
 'use client';
-import { Alert, Box, Button, Card, Divider, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import {useState} from 'react';
+import {useRouter} from 'next/navigation';
+import {useNanoState} from '@nanostate/react';
+import {Alert,Box,Button,Card,Divider,Stack,TextField,Typography} from '@mui/material';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
 import ProductImage from '@/components/ProductImage';
 import Quantity from '@/components/Quantity';
-const demoRows=[{name:'Mozzarella',category:'Pizza',image:'muzzarella.jpg',quantity:1,price:4},{name:'Gaseosa 250 ml',category:'Bebida',image:'gaseosa.jpg',quantity:2,price:2},{name:'Torta de almendra',category:'Postre',image:'almendrado.jpg',quantity:2,price:5}];
-export default function Cart() {
+import {useCartGovernor,useShopActions} from '@/providers/NanoStateProvider';
+import {cartTotal} from '@/governors/cart/cart.governor';
+export default function Cart(){
+  const cart=useCartGovernor(),actions=useShopActions(),router=useRouter();
+  const items=useNanoState(cart.items),phone=useNanoState(cart.customerPhone);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function run(task:()=>Promise<unknown>){setBusy(true);setError('');try{await task();}catch(e){setError(e instanceof Error?e.message:'Operación no completada');}finally{setBusy(false);}}
   return <Shell active="carrito">
     <Typography component="h1" color="primary" fontSize={32} fontWeight={700} mb={2}>CARRITO DE COMPRA</Typography>
-    <Alert severity="success" icon={false} sx={{mb:1,borderLeft:'4px solid #008653',borderRadius:0}}>Estimado cliente: solo aceptamos efectivo y servicio delivery coordinado vía WhatsApp.</Alert>
-    <Typography fontSize={12} color="text.secondary" mb={1}>Maqueta con datos de ejemplo. No se realiza ningún pedido.</Typography>
-    <Stack spacing={1}>
-      {demoRows.map(row=><Card elevation={0} key={row.name} sx={{display:'grid',gridTemplateColumns:{xs:'65px 1fr',md:'100px 2fr 1fr 1fr 100px'},alignItems:'center',gap:2,p:1.5}}>
-        <ProductImage file={row.image} alt={row.name} height={64}/><Box><Typography fontWeight={700}>{row.category}</Typography><Typography>{row.name}</Typography></Box>
-        <Box sx={{gridColumn:{xs:'2',md:'auto'}}}><Quantity value={row.quantity}/></Box><Typography textAlign="right">${row.price.toFixed(2)}</Typography><Button disabled>Eliminar</Button>
-      </Card>)}
+    <Alert severity="info" sx={{mb:2}}>Demostración local. Usa un teléfono ficticio; no se envían pedidos reales.</Alert>
+    {error&&<Alert severity="error" sx={{mb:2}}>{error}</Alert>}
+    {!items.length&&<Typography>El carrito está vacío.</Typography>}
+    <Stack spacing={1}>{items.map(item=><Card key={item.id} sx={{display:'grid',gridTemplateColumns:{xs:'65px 1fr',md:'100px 2fr 1fr 1fr 100px'},alignItems:'center',gap:2,p:1.5}}>
+      <ProductImage file={item.image} alt={item.name} height={64}/><Box><Typography fontWeight={700}>{item.name}</Typography><Typography>{item.size}</Typography></Box>
+      <Quantity value={item.quantity} onChange={busy?undefined:quantity=>void run(()=>actions.cart({type:'quantity',id:item.id,quantity}))}/>
+      <Typography textAlign="right">${(item.price*item.quantity).toFixed(2)}</Typography><Button disabled={busy} onClick={()=>void run(()=>actions.cart({type:'remove',id:item.id}))}>Eliminar</Button>
+    </Card>)}</Stack>
+    <Divider sx={{my:2}}/><Typography textAlign="right" fontSize={24}>Total: <b>${cartTotal(items).toFixed(2)}</b></Typography>
+    <Stack direction={{xs:'column',md:'row'}} spacing={2} mt={2}>
+      <TextField label="Teléfono con código de país" placeholder="+540000000001" type="tel" value={phone} disabled={busy} onChange={event=>{void cart.customerPhone.set(event.target.value,{silent:true});}} fullWidth/>
+      <Button component={Link} href="/" variant="outlined">Seguir comprando</Button>
+      <Button disabled={busy||!items.length} variant="contained" color="secondary" onClick={()=>void run(async()=>{await actions.checkout();router.push('/confirmacion');})}>Confirmar demo</Button>
     </Stack>
-    <Divider sx={{my:1}}/><Typography textAlign="right" fontSize={24}>Total: <b>$11.00</b></Typography>
-    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'1fr 1fr'},gap:3,mt:2}}>
-      <Box><Typography mb={1}>* Por favor ingrese su número de teléfono con el código de área del país correspondiente.</Typography><Stack direction="row" spacing={1}><TextField select size="small" disabled defaultValue="+54"><MenuItem value="+54">+54 Argentina</MenuItem></TextField><TextField size="small" disabled placeholder="Número de teléfono"/></Stack></Box>
-      <Stack direction="row" spacing={2} alignItems="end"><Button fullWidth component={Link} href="/" variant="outlined">Cancelar</Button><Button fullWidth component={Link} href="/confirmacion" variant="contained" color="secondary">Confirmar demo</Button></Stack>
-    </Box>
   </Shell>;
 }
