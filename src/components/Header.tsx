@@ -1,8 +1,10 @@
 'use client';
 import { Box, Button, Container, Typography } from '@mui/material';
-import { categories } from '@/data/menu';
+import { useNanoState } from '@nanostate/react';
+import { useMenuGovernor } from '@/providers/NanoStateProvider';
 import Link from 'next/link';
 export default function Header({active}:{active:string}) {
+  const categories = useNanoState(useMenuGovernor().categories);
   return <Box component="header" sx={{bgcolor:'primary.main',color:'white'}}>
     <Container maxWidth="xl" sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:{xs:0,md:3},px:{xs:1,md:5}}}>
       <Typography component={Link} href="/" sx={{fontWeight:1000,fontSize:22,letterSpacing:-1,mr:{xs:'auto',md:4},py:1.5}}>DON REMOLO</Typography>
