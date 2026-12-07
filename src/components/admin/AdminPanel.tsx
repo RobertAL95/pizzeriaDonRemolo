@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Card, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { categories } from '@/data/menu';
@@ -35,6 +35,10 @@ const colors: Record<Status,string> = {
   'Enviando':'#24659a',
   'Entregado':'#007c4c'
 };
+
+function localDate(date:Date) {
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
 
 function phoneDigits(value:string) {
   return value.replace(/\D/g,'');
@@ -143,6 +147,14 @@ function CatalogForm({section,onClose}:{section:Section|null;onClose:()=>void}) 
 
 export default function AdminPanel() {
   const [tickets,setTickets] = useState(demoTickets);
+  const [today,setToday] = useState('2026-12-07');
+  const [period,setPeriod] = useState<'today'|'previous'|'all'>('all');
+  useEffect(()=>{
+    function refreshDate(){setToday(localDate(new Date()));}
+    refreshDate();
+    const timer = window.setInterval(refreshDate,30000);
+    return ()=>window.clearInterval(timer);
+  },[]);
   const [filter,setFilter] = useState<Status|'Todos'>('Todos');
   const [anchor,setAnchor] = useState<HTMLElement|null>(null);
   const [section,setSection] = useState<Section|null>(null);
@@ -153,8 +165,12 @@ export default function AdminPanel() {
   const visible = tickets.filter(ticket=>{
     const matchesStatus = filter==='Todos'||ticket.status===filter;
     const matchesSearch = !query || ticket.id.includes(query.replace(/^#/,'')) || (digits.length>0 && /^[+\d\s().-]+$/.test(query) && phoneDigits(ticket.phone).includes(digits));
-    return matchesStatus && matchesSearch;
+    const matchesPeriod = period==='all' || (period==='today' ? ticket.date===today : ticket.date<today);
+    return matchesStatus && matchesSearch && matchesPeriod;
   });
+  const dates = [...new Set(visible.map(ticket=>ticket.date))].sort((a,b)=>b.localeCompare(a));
+  const todayCount = tickets.filter(ticket=>ticket.date===today).length;
+  const previousCount = tickets.filter(ticket=>ticket.date<today).length;
   function changeStatus(id:string,status:Status) {
     setTickets(current=>current.map(ticket=>ticket.id===id?{...ticket,status}:ticket));
   }
@@ -192,16 +208,33 @@ export default function AdminPanel() {
       </Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} flexWrap="wrap" mb={2}>
         <Typography component="h2" fontSize={23} fontWeight={700} color="primary">TICKETS DE PEDIDO</Typography>
+        <TextField select size="small" label="Período" value={period} onChange={event=>setPeriod(event.target.value as 'today'|'previous'|'all')} sx={{minWidth:180,bgcolor:'white'}}>
+          <MenuItem value="all">Todos los días</MenuItem>
+          <MenuItem value="today">Hoy ({todayCount})</MenuItem>
+          <MenuItem value="previous">Días anteriores ({previousCount})</MenuItem>
+        </TextField>
         <TextField size="small" label="Buscar teléfono o pedido" placeholder="Ej. 001 o +54..." value={search} onChange={event=>setSearch(event.target.value)} sx={{minWidth:240,bgcolor:'white'}}/>
         <TextField select size="small" label="Filtrar por estado" value={filter} onChange={event=>setFilter(event.target.value as Status|'Todos')} sx={{minWidth:210,bgcolor:'white'}}>
           <MenuItem value="Todos">Todos</MenuItem>
           {statuses.map(status=><MenuItem key={status} value={status}>{status}</MenuItem>)}
         </TextField>
       </Stack>
-      <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)',lg:'repeat(3,1fr)'},gap:3}}>
-        {visible.map(ticket=><TicketCard key={ticket.id} ticket={ticket} onChange={status=>changeStatus(ticket.id,status)} onHistory={()=>setHistoryPhone(ticket.phone)}/>)}
-      </Box>
-      {visible.length===0&&<Typography color="text.secondary" sx={{py:4,textAlign:'center'}}>No hay pedidos que coincidan con la búsqueda y el estado.</Typography>}
+      <Stack spacing={4}>
+        {dates.map(date=>{
+          const daily = visible.filter(ticket=>ticket.date===date).sort((a,b)=>b.time.localeCompare(a.time));
+          return <Box component="section" key={date}>
+            <Stack direction="row" alignItems="center" spacing={2} mb={2}>
+              <Typography component="h3" fontWeight={700} fontSize={21} color="primary">{date===today?'Hoy · ':''}{displayDate(date)}</Typography>
+              <Chip size="small" label={daily.length+' pedidos'} />
+              <Divider sx={{flex:1}}/>
+            </Stack>
+            <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)',lg:'repeat(3,1fr)'},gap:3}}>
+              {daily.map(ticket=><TicketCard key={ticket.id} ticket={ticket} onChange={status=>changeStatus(ticket.id,status)} onHistory={()=>setHistoryPhone(ticket.phone)}/>)}
+            </Box>
+          </Box>;
+        })}
+      </Stack>
+      {visible.length===0&&<Typography color="text.secondary" sx={{py:4,textAlign:'center'}}>No hay pedidos que coincidan con los filtros seleccionados.</Typography>}
     </Container>
     <Box component="footer" sx={{bgcolor:'#e7e0c0',py:3,textAlign:'center',color:'#2f0000'}}><Typography fontSize={13}>Pizzería Don Remolo · Panel de administración</Typography></Box>
     <CustomerHistory phone={historyPhone} tickets={tickets} onClose={()=>setHistoryPhone(null)}/>
