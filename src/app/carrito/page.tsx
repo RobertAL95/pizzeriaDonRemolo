@@ -29,5 +29,12 @@ export default function Cart(){
       <Button component={Link} href="/" variant="outlined">Seguir comprando</Button>
       <Button disabled={busy||!items.length} variant="contained" color="secondary" onClick={()=>void run(async()=>{await actions.checkout();})}>Pagar en Sandbox</Button>
     </Stack>
+    <Card variant="outlined" sx={{mt:3,p:2,bgcolor:'#f8f9fa'}}>
+      <Typography fontWeight={700}>Datos de tarjeta de prueba · Stripe Sandbox</Typography>
+      <Typography variant="body2" sx={{mt:1}}>Tarjeta: <b>4242 4242 4242 4242</b></Typography>
+      <Typography variant="body2">Vencimiento: <b>04/32</b> · CVC: <b>777</b></Typography>
+      <Typography variant="caption" display="block" mt={1}>Datos ficticios, exclusivamente para el entorno de pruebas. Nunca introduzcas datos bancarios reales.</Typography>
+      <Button component="a" href="https://docs.stripe.com/testing?testing-method=card-numbers#visa" target="_blank" rel="noopener noreferrer" size="small" sx={{mt:1}}>Documentación de tarjetas de prueba</Button>
+    </Card>
   </Shell>;
 }
