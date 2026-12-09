@@ -1,6 +1,5 @@
 'use client';
 import {useState} from 'react';
-import {useRouter} from 'next/navigation';
 import {useNanoState} from '@nanostate/react';
 import {Alert,Box,Button,Card,Divider,Stack,TextField,Typography} from '@mui/material';
 import Link from 'next/link';
@@ -10,13 +9,13 @@ import Quantity from '@/components/Quantity';
 import {useCartGovernor,useShopActions} from '@/providers/NanoStateProvider';
 import {cartTotal} from '@/governors/cart/cart.governor';
 export default function Cart(){
-  const cart=useCartGovernor(),actions=useShopActions(),router=useRouter();
+  const cart=useCartGovernor(),actions=useShopActions();
   const items=useNanoState(cart.items),phone=useNanoState(cart.customerPhone);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function run(task:()=>Promise<unknown>){setBusy(true);setError('');try{await task();}catch(e){setError(e instanceof Error?e.message:'Operación no completada');}finally{setBusy(false);}}
   return <Shell active="carrito">
     <Typography component="h1" color="primary" fontSize={32} fontWeight={700} mb={2}>CARRITO DE COMPRA</Typography>
-    <Alert severity="info" sx={{mb:2}}>Demostración conectada al servidor. Usa un teléfono ficticio; no se envía WhatsApp.</Alert>
+    <Alert severity="info" sx={{mb:2}}>Pago exclusivamente de prueba. El pedido se registra solo después de confirmar el pago.</Alert>
     {error&&<Alert severity="error" sx={{mb:2}}>{error}</Alert>}
     {!items.length&&<Typography>El carrito está vacío.</Typography>}
     <Stack spacing={1}>{items.map(item=><Card key={item.id} sx={{display:'grid',gridTemplateColumns:{xs:'65px 1fr',md:'100px 2fr 1fr 1fr 100px'},alignItems:'center',gap:2,p:1.5}}>
@@ -28,7 +27,7 @@ export default function Cart(){
     <Stack direction={{xs:'column',md:'row'}} spacing={2} mt={2}>
       <TextField label="Teléfono con código de país" placeholder="+540000000001" type="tel" value={phone} disabled={busy} onChange={event=>{void cart.customerPhone.set(event.target.value,{silent:true});}} fullWidth/>
       <Button component={Link} href="/" variant="outlined">Seguir comprando</Button>
-      <Button disabled={busy||!items.length} variant="contained" color="secondary" onClick={()=>void run(async()=>{await actions.checkout();router.push('/confirmacion');})}>Confirmar demo</Button>
+      <Button disabled={busy||!items.length} variant="contained" color="secondary" onClick={()=>void run(async()=>{await actions.checkout();})}>Pagar en Sandbox</Button>
     </Stack>
   </Shell>;
 }
