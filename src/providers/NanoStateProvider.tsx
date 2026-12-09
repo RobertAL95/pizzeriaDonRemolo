@@ -104,7 +104,7 @@ function Coordinator({children}:{children:ReactNode}){
    if(!items.length||!/^\+[1-9]\d{7,14}$/.test(phone))throw Error('Carrito vacío o teléfono inválido');
    const previous=loadDraft();
    if(previous){window.location.assign('/pago');return;}
-   const draft={id:crypto.randomUUID(),phone,items};
+   const draft={id:crypto.randomUUID(),buyerToken:Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''),phone,items};
    removeReceiptId();
    assertResult(await o.order.set(null,{silent:true}));
    saveDraft(draft);
@@ -125,7 +125,7 @@ function Coordinator({children}:{children:ReactNode}){
     const draft=loadDraft();
     if(!draft){status=p.payment.getSnapshot().status;return;}
     let result;
-    try{result=await checkPayment(draft.id,cancel);}
+    try{result=await checkPayment(draft.id,draft.buyerToken,cancel);}
     catch(e){
      // Definitive missing payment means no committed reservation/order.
      if(e instanceof Error&&e.message==='Pago inexistente'){
@@ -137,7 +137,7 @@ function Coordinator({children}:{children:ReactNode}){
     status=result.status;
     if(result.status==='approved'&&result.order){
      assertResult(await o.order.set(result.order,{silent:true}));
-     assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));saveReceiptId(result.id);removeDraft();
+     assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));saveReceiptId(result.id,draft.buyerToken);removeDraft();
      await reconcile(refreshMenu);
     }else if(result.status==='expired'||result.status==='cancelled'){
      assertResult(await c.items.set(draft.items,{silent:true}));assertResult(await c.customerPhone.set(draft.phone,{silent:true}));removeDraft();
@@ -148,9 +148,10 @@ function Coordinator({children}:{children:ReactNode}){
    return status;
   },
   restoreReceipt:()=>run(async()=>{
-   const id=loadReceiptId();if(!id||loadDraft())return;
+   const receipt=loadReceiptId();if(!receipt||loadDraft())return;
+   const {id,buyerToken}=receipt;
    const current=p.payment.getSnapshot();if(current.status==='approved'&&current.id===id&&o.order.getSnapshot()?.id===id)return;
-   const result=await checkPayment(id);
+   const result=await checkPayment(id,buyerToken);
    if(result.id!==id||result.status!=='approved'||result.order?.id!==id){removeReceiptId();return;}
    assertResult(await o.order.set(result.order,{silent:true}));
    assertResult(await p.update.set(result,{all:true,blocking:true}));
