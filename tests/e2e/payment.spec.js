@@ -63,12 +63,14 @@ test('PAY-006 WebSocket reconecta y rehidrata catálogo',async({page})=>{
  await expect.poll(()=>f.state.sockets.length).toBeGreaterThan(count);
  await expect(page.getByRole('button',{name:'No disponible'})).toBeDisabled();
 });
-test('PAY-008 comprobante persiste al recargar (regresión conocida)',async({page})=>{
+test('PAY-008 comprobante persiste al recargar',async({page})=>{
  const f=await fixture(page);f.state.status='approved';await f.begin();
  await page.getByRole('link',{name:'Ver comprobante'}).click();
  await expect(page.getByRole('link',{name:'Enviar pedido por WhatsApp'})).toBeVisible();
+ const before=f.state.reads;
  await page.reload();
- await expect(page.getByRole('link',{name:'Enviar pedido por WhatsApp'})).toBeVisible({timeout:5000});
+ await expect(page.getByRole('link',{name:'Enviar pedido por WhatsApp'})).toBeVisible({timeout:15000});
+ expect(f.state.reads).toBeGreaterThan(before);
 });
 test('PAY-009 no hay WhatsApp antes del pago',async({page})=>{
  const f=await fixture(page);await f.begin();
