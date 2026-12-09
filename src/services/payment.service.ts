@@ -8,6 +8,10 @@ const key='donremolo-sandbox-checkout';
 export function saveDraft(draft:CheckoutDraft){sessionStorage.setItem(key,JSON.stringify(draft));}
 export function loadDraft():CheckoutDraft|null{try{const raw=sessionStorage.getItem(key);return raw?JSON.parse(raw):null;}catch{return null;}}
 export function removeDraft(){sessionStorage.removeItem(key);}
+const receiptKey='donremolo-confirmed-payment-id';
+export function saveReceiptId(id:string){sessionStorage.setItem(receiptKey,id);}
+export function loadReceiptId(){try{return sessionStorage.getItem(receiptKey);}catch{return null;}}
+export function removeReceiptId(){sessionStorage.removeItem(receiptKey);}
 export async function startPayment(draft:CheckoutDraft){
  const result=await request<{id:string;url:string}>('/payments/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:draft.id,phone:draft.phone,items:draft.items.map(({productId,size,quantity})=>({productId,size,quantity}))})});
  const url=new URL(result.url);
