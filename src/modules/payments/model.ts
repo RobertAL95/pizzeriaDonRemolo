@@ -3,7 +3,7 @@ import {HttpError} from '../../shared/errors.js';
 import {getOrder} from '../orders/model.js';
 export type Line={productId:string;size:string;quantity:number;name:string;unitCents:number};
 export type Need={supplyId:string;amount:number};
-export type Payment={id:string;phone:string;lines:Line[];needs:Need[];total_cents:number;currency:string;status:'pending'|'approved'|'expired'|'cancelled';stripe_session_id:string|null;checkout_url:string|null};
+export type Payment={id:string;phone:string;lines:Line[];needs:Need[];total_cents:number;currency:string;status:'pending'|'approved'|'expired'|'cancelled';stripe_session_id:string|null;checkout_url:string|null;buyer_token_hash:string|null};
 export async function lock(c:PoolClient){await c.query('SELECT pg_advisory_xact_lock(72191)');}
 export async function get(c:PoolClient,id:string):Promise<Payment|undefined>{return (await c.query<Payment>('SELECT * FROM payments WHERE id=$1',[id])).rows[0];}
 export async function quote(c:PoolClient,items:{productId:string;size:string;quantity:number}[]){
