@@ -8,14 +8,16 @@ import {stockGovernor,type Supply} from '@/governors/stock/stock.governor';
 import {authGovernor} from '@/governors/auth/auth.governor';
 import {fetchMenu} from '@/services/menu.service';
 import {login} from '@/services/auth.service';
-import {createOrder,fetchOrders,updateStatus} from '@/services/order.service';
+import {fetchOrders,updateStatus} from '@/services/order.service';
 import {fetchStock,replenishStock} from '@/services/inventory.service';
 import {connectShop} from '@/network/websocket';
+import {paymentGovernor,type PaymentStatus} from '@/governors/payment/payment.governor';
+import {saveDraft,loadDraft,removeDraft,startPayment,checkPayment} from '@/services/payment.service';
 import type {MenuSnapshot} from '@/governors/menu/menu.types';
-const menu=createGovernor(menuGovernor),cart=createGovernor(cartGovernor),order=createGovernor(orderGovernor),stock=createGovernor(stockGovernor),auth=createGovernor(authGovernor);
-export const useMenuGovernor=menu.useGovernor,useCartGovernor=cart.useGovernor,useOrderGovernor=order.useGovernor,useStockGovernor=stock.useGovernor,useAuthGovernor=auth.useGovernor;
+const menu=createGovernor(menuGovernor),cart=createGovernor(cartGovernor),order=createGovernor(orderGovernor),stock=createGovernor(stockGovernor),auth=createGovernor(authGovernor),payment=createGovernor(paymentGovernor);
+export const useMenuGovernor=menu.useGovernor,useCartGovernor=cart.useGovernor,useOrderGovernor=order.useGovernor,useStockGovernor=stock.useGovernor,useAuthGovernor=auth.useGovernor,usePaymentGovernor=payment.useGovernor;
 type Actions={
- cart:(command:CartCommand)=>Promise<void>;checkout:()=>Promise<void>;order:(command:OrderCommand)=>Promise<void>;
+ cart:(command:CartCommand)=>Promise<void>;checkout:()=>Promise<void>;paymentStatus:(cancel?:boolean)=>Promise<PaymentStatus>;order:(command:OrderCommand)=>Promise<void>;
  replenish:(supply:Supply,amount:number)=>Promise<void>;catalog:(snapshot:MenuSnapshot)=>Promise<void>;
  login:(email:string,password:string)=>Promise<void>;logout:()=>Promise<void>;history:(phone:string)=>Promise<Ticket[]>;
 };
@@ -23,12 +25,11 @@ const Context=createContext<Actions|null>(null);
 export function useShopActions(){const value=useContext(Context);if(!value)throw Error('Shop provider missing');return value;}
 function assertResult(result:{status:string;error?:unknown}){if(!['completed','silent','unchanged'].includes(result.status))throw result.error??Error('Operación no completada');}
 function Coordinator({children}:{children:ReactNode}){
- const m=useMenuGovernor(),c=useCartGovernor(),o=useOrderGovernor(),s=useStockGovernor(),a=useAuthGovernor();
+ const m=useMenuGovernor(),c=useCartGovernor(),o=useOrderGovernor(),s=useStockGovernor(),a=useAuthGovernor(),p=usePaymentGovernor();
  const token=useNanoState(a.token);
  const [attempt,setAttempt]=useState(0),[status,setStatus]=useState<'loading'|'ready'|'error'>('loading'),[error,setError]=useState('');
  const [syncError,setSyncError]=useState('');
  const queue=useRef<Promise<void>>(Promise.resolve());
- const checkoutId=useRef<{key:string;id:string}|null>(null);
  const expiresAt=useRef(0);
  function run(task:()=>Promise<void>){const next=queue.current.then(task);queue.current=next.catch(()=>{});return next;}
  function requireToken(){const value=a.token.getSnapshot();if(!value)throw Error('Autenticación requerida');return value;}
@@ -101,19 +102,54 @@ function Coordinator({children}:{children:ReactNode}){
   checkout:()=>run(async()=>{
    const items=c.items.getSnapshot(),phone=c.customerPhone.getSnapshot().replace(/[\s().-]/g,'');
    if(!items.length||!/^\+[1-9]\d{7,14}$/.test(phone))throw Error('Carrito vacío o teléfono inválido');
-   const key=JSON.stringify({phone,items});
-   if(checkoutId.current?.key!==key)checkoutId.current={key,id:crypto.randomUUID()};
-   const ticket=await createOrder(checkoutId.current.id,phone,items);
-   assertResult(await o.order.set(ticket,{silent:true}));
-   assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));
-   checkoutId.current=null;
-   await reconcile(refreshMenu);
-  })
+   const previous=loadDraft();
+   if(previous){window.location.assign('/pago');return;}
+   const draft={id:crypto.randomUUID(),phone,items};
+   saveDraft(draft);
+   assertResult(await p.update.set({id:draft.id,status:'starting',order:null},{all:true,blocking:true}));
+   try{
+    const result=await startPayment(draft);
+    assertResult(await p.update.set({id:draft.id,status:'pending',order:null},{all:true,blocking:true}));
+    window.location.assign(result.url);
+   }catch(e){
+    // Keep the ID on an uncertain network outcome; the return page can reconcile it.
+    assertResult(await p.update.set({id:draft.id,status:'error',order:null,error:e instanceof Error?e.message:'Error de pago'},{all:true,blocking:true}));
+    throw e;
+   }
+  }),
+  paymentStatus:async(cancel=false)=>{
+   let status:PaymentStatus='idle';
+   await run(async()=>{
+    const draft=loadDraft();
+    if(!draft){status=p.payment.getSnapshot().status;return;}
+    let result;
+    try{result=await checkPayment(draft.id,cancel);}
+    catch(e){
+     // Definitive missing payment means no committed reservation/order.
+     if(e instanceof Error&&e.message==='Pago inexistente'){
+      assertResult(await c.items.set(draft.items,{silent:true}));assertResult(await c.customerPhone.set(draft.phone,{silent:true}));
+      removeDraft();status='cancelled';assertResult(await p.update.set({id:draft.id,status,order:null},{all:true,blocking:true}));return;
+     }
+     throw e;
+    }
+    status=result.status;
+    assertResult(await p.update.set(result,{all:true,blocking:true}));
+    if(result.status==='approved'&&result.order){
+     assertResult(await o.order.set(result.order,{silent:true}));
+     assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));removeDraft();
+     await reconcile(refreshMenu);
+    }else if(result.status==='expired'||result.status==='cancelled'){
+     assertResult(await c.items.set(draft.items,{silent:true}));assertResult(await c.customerPhone.set(draft.phone,{silent:true}));removeDraft();
+     await reconcile(refreshMenu);
+    }
+   });
+   return status;
+  }
  };
  if(status==='loading')return <main role="status" style={{padding:24}}>Cargando catálogo...</main>;
  if(status==='error')return <main role="alert" style={{padding:24}}><p>No se pudo cargar el catálogo: {error}</p><button onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></main>;
  return <Context.Provider value={actions}>{syncError&&<div role="alert" style={{padding:8,background:'#fff3cd',color:'#503900'}}>Sincronización: {syncError}. Vuelve a enfocar la ventana para reintentar.</div>}{children}</Context.Provider>;
 }
 export default function NanoStateProvider({children}:{children:ReactNode}){
- return <auth.Provider><menu.Provider><cart.Provider><order.Provider><stock.Provider><Coordinator>{children}</Coordinator></stock.Provider></order.Provider></cart.Provider></menu.Provider></auth.Provider>;
+ return <payment.Provider><auth.Provider><menu.Provider><cart.Provider><order.Provider><stock.Provider><Coordinator>{children}</Coordinator></stock.Provider></order.Provider></cart.Provider></menu.Provider></auth.Provider></payment.Provider>;
 }
