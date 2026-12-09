@@ -97,6 +97,7 @@ export async function webhook(body:Buffer,signature:string){
  }
  export function startReconciler(){
   const interval=process.env.NODE_ENV==='test'?1000:60000;
+  if(process.env.NODE_ENV==='test'&&process.env.QA_RECONCILE==='0')return async()=>{};
   let stopped=false,timer:ReturnType<typeof setTimeout>|undefined,running:Promise<void>|undefined;
   const tick=()=>{if(stopped)return;running=reconcilePending(interval).catch(()=>console.warn('Payment reconciliation unavailable')).finally(()=>{if(!stopped)timer=setTimeout(tick,interval);});};
   timer=setTimeout(tick,interval);
