@@ -9,7 +9,9 @@ const schema=z.object({id:z.string().uuid(),phone:z.string().regex(/^\+[1-9][0-9
 function stripe(){
  const key=process.env.STRIPE_SECRET_KEY??'';
  if(!key.startsWith('sk_test_'))throw new HttpError(503,'Stripe Sandbox no configurado');
- return new Stripe(key,{timeout:10000,maxNetworkRetries:1});
+ // An isolated test runner may direct the real SDK to a local fake provider.
+ const mock=process.env.NODE_ENV==='test'&&process.env.QA_STRIPE_LOCAL==='1';
+ return new Stripe(key,{timeout:10000,maxNetworkRetries:mock?0:1,...(mock?{host:'stripe-mock',port:12111,protocol:'http' as const}:{})});
 }
 const notify=(order=false)=>{if(order)publish('order.created',true);publish('stock.updated',true);publish('availability.updated');};
 export async function start(input:unknown){
