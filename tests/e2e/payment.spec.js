@@ -1,10 +1,10 @@
 const {test,expect}=require('@playwright/test');
-const {randomUUID}=require('node:crypto');
+const {randomUUID,randomBytes}=require('node:crypto');
 const origin='http://localhost:3100';
 const product={id:'mozzarella',category:'pizzas',name:'Mozzarella',image:'muzzarella.jpg',price:1,sizes:true,ingredients:['Queso']};
 const item={id:'mozzarella:CH',productId:'mozzarella',name:'Mozzarella',image:'muzzarella.jpg',size:'CH',quantity:1,price:1};
 async function fixture(page){
- const id=randomUUID(),draft={id,phone:'+12025550128',items:[item]};
+ const id=randomUUID(),draft={id,buyerToken:randomBytes(32).toString('hex'),phone:'+12025550128',items:[item]};
  const order={id,phone:draft.phone,created_at:'2026-12-08T12:00:00Z',status:'En preparación',total:1,items:[{name:'Mozzarella',size:'CH',quantity:1,price:1}]};
  const state={status:'pending',fail:false,available:true,orders:[],sockets:[],reads:0};
  await page.route('https://checkout.stripe.com/**',r=>r.fulfill({contentType:'text/html',body:'<h1>Mock checkout — no external connection</h1>'}));
@@ -20,6 +20,7 @@ async function fixture(page){
   if(path==='/orders')return reply(state.orders);
   if(path==='/payments/checkout'){const input=request.postDataJSON();state.checkout=input;return reply({id:input.id,url:'https://checkout.stripe.com/mock'},201);}
   if(path.startsWith('/payments/')){
+   if(request.headers()['x-payment-token']!==draft.buyerToken)return reply({error:'Pago no autorizado'},403);
    if(state.fail)return route.abort('internetdisconnected');
    if(path.endsWith('/cancel')&&state.status==='pending')state.status='cancelled';
    return reply({id,status:state.status,order:state.status==='approved'?order:null});
@@ -93,4 +94,13 @@ test('PAY-011 pago no confirmado conserva bloqueo',async({page})=>{
  await expect(page.getByText(/Esperando confirmación del servidor/)).toBeVisible();
  await page.getByRole('button',{name:'Consultar estado'}).click();
  await expect(page.getByRole('link',{name:'Ver comprobante'})).toHaveCount(0);
+});
+
+test('PAY-015 UUID without buyer token cannot restore receipt',async({page})=>{
+ const f=await fixture(page);f.state.status='approved';
+ await page.goto('/');await page.getByRole('link',{name:/pizzas/i}).first().waitFor();
+ await page.evaluate(id=>sessionStorage.setItem('donremolo-confirmed-payment-id',JSON.stringify({id,buyerToken:'0'.repeat(64)})),f.draft.id);
+ await page.goto('/confirmacion');
+ await expect(page.getByText('Pago no autorizado')).toBeVisible();
+ await expect(page.getByRole('link',{name:'Enviar pedido por WhatsApp'})).toHaveCount(0);
 });
