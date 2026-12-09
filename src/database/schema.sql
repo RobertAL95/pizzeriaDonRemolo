@@ -40,3 +40,7 @@ CREATE TABLE IF NOT EXISTS payments(
  stripe_session_id text UNIQUE NOT NULL, checkout_url text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS payments_status ON payments(status,created_at);
+
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS buyer_token_hash text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS reconcile_after timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS payments_reconcile ON payments(reconcile_after) WHERE status='pending';
