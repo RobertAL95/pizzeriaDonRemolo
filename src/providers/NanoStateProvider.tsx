@@ -12,12 +12,12 @@ import {fetchOrders,updateStatus} from '@/services/order.service';
 import {fetchStock,replenishStock} from '@/services/inventory.service';
 import {connectShop} from '@/network/websocket';
 import {paymentGovernor,type PaymentStatus} from '@/governors/payment/payment.governor';
-import {saveDraft,loadDraft,removeDraft,startPayment,checkPayment} from '@/services/payment.service';
+import {saveDraft,loadDraft,removeDraft,startPayment,checkPayment,saveReceiptId,loadReceiptId,removeReceiptId} from '@/services/payment.service';
 import type {MenuSnapshot} from '@/governors/menu/menu.types';
 const menu=createGovernor(menuGovernor),cart=createGovernor(cartGovernor),order=createGovernor(orderGovernor),stock=createGovernor(stockGovernor),auth=createGovernor(authGovernor),payment=createGovernor(paymentGovernor);
 export const useMenuGovernor=menu.useGovernor,useCartGovernor=cart.useGovernor,useOrderGovernor=order.useGovernor,useStockGovernor=stock.useGovernor,useAuthGovernor=auth.useGovernor,usePaymentGovernor=payment.useGovernor;
 type Actions={
- cart:(command:CartCommand)=>Promise<void>;checkout:()=>Promise<void>;paymentStatus:(cancel?:boolean)=>Promise<PaymentStatus>;order:(command:OrderCommand)=>Promise<void>;
+ cart:(command:CartCommand)=>Promise<void>;checkout:()=>Promise<void>;paymentStatus:(cancel?:boolean)=>Promise<PaymentStatus>;restoreReceipt:()=>Promise<void>;order:(command:OrderCommand)=>Promise<void>;
  replenish:(supply:Supply,amount:number)=>Promise<void>;catalog:(snapshot:MenuSnapshot)=>Promise<void>;
  login:(email:string,password:string)=>Promise<void>;logout:()=>Promise<void>;history:(phone:string)=>Promise<Ticket[]>;
 };
@@ -105,6 +105,8 @@ function Coordinator({children}:{children:ReactNode}){
    const previous=loadDraft();
    if(previous){window.location.assign('/pago');return;}
    const draft={id:crypto.randomUUID(),phone,items};
+   removeReceiptId();
+   assertResult(await o.order.set(null,{silent:true}));
    saveDraft(draft);
    assertResult(await p.update.set({id:draft.id,status:'starting',order:null},{all:true,blocking:true}));
    try{
@@ -133,18 +135,26 @@ function Coordinator({children}:{children:ReactNode}){
      throw e;
     }
     status=result.status;
-    assertResult(await p.update.set(result,{all:true,blocking:true}));
     if(result.status==='approved'&&result.order){
      assertResult(await o.order.set(result.order,{silent:true}));
-     assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));removeDraft();
+     assertResult(await c.command.set({type:'clear'},{all:true,blocking:true}));saveReceiptId(result.id);removeDraft();
      await reconcile(refreshMenu);
     }else if(result.status==='expired'||result.status==='cancelled'){
      assertResult(await c.items.set(draft.items,{silent:true}));assertResult(await c.customerPhone.set(draft.phone,{silent:true}));removeDraft();
      await reconcile(refreshMenu);
     }
+    assertResult(await p.update.set(result,{all:true,blocking:true}));
    });
    return status;
-  }
+  },
+  restoreReceipt:()=>run(async()=>{
+   const id=loadReceiptId();if(!id||loadDraft())return;
+   const current=p.payment.getSnapshot();if(current.status==='approved'&&current.id===id&&o.order.getSnapshot()?.id===id)return;
+   const result=await checkPayment(id);
+   if(result.id!==id||result.status!=='approved'||result.order?.id!==id){removeReceiptId();return;}
+   assertResult(await o.order.set(result.order,{silent:true}));
+   assertResult(await p.update.set(result,{all:true,blocking:true}));
+  })
  };
  if(status==='loading')return <main role="status" style={{padding:24}}>Cargando catálogo...</main>;
  if(status==='error')return <main role="alert" style={{padding:24}}><p>No se pudo cargar el catálogo: {error}</p><button onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></main>;
