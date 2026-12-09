@@ -6,3 +6,5 @@ export const routes=Router();
 routes.use('/auth',authRoutes);
 routes.use('/inventory',inventoryRoutes);
 routes.use('/orders',orderRoutes);
+import {paymentRoutes} from './modules/payments/network.js';
+routes.use('/payments',paymentRoutes);
