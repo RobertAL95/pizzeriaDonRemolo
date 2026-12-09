@@ -7,6 +7,7 @@ import {routes} from './routes.js';
 import {errorHandler} from './shared/errors.js';
 import {pool} from './database/connection.js';
 import {attachWebSocket} from './realtime/websocket.js';
+import {startReconciler} from './modules/payments/service.js';
 import {webhook} from './modules/payments/controller.js';
 const app=express();
 if(process.env.RENDER)app.set('trust proxy',1);
@@ -23,6 +24,7 @@ app.use(errorHandler);
 const server=createServer(app);
 const wss=attachWebSocket(server);
 server.listen(Number(process.env.PORT??4000),'0.0.0.0',()=>console.log('Don Remolo API ready'));
-function shutdown(){for(const socket of wss.clients)socket.terminate();wss.close();server.close(()=>void pool.end());}
+const stopReconciler=startReconciler();
+function shutdown(){for(const socket of wss.clients)socket.terminate();wss.close();server.close(()=>void stopReconciler().finally(()=>pool.end()));}
 process.once('SIGTERM',shutdown);
 process.once('SIGINT',shutdown);
