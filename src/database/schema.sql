@@ -31,3 +31,12 @@ SELECT p.id,s.size,r.supply_id,r.quantity*s.factor FROM (VALUES ('mozzarella'),(
 INSERT INTO recipes SELECT p.id,s.size,'boxes',1 FROM (VALUES ('mozzarella'),('jamon'),('napolitana')) p(id) CROSS JOIN (VALUES ('CH'),('M'),('G')) s(size) ON CONFLICT DO NOTHING;
 INSERT INTO recipes SELECT 'jamon',s.size,r.id,r.qty*s.factor FROM (VALUES ('CH',1.0),('M',1.25),('G',1.5)) s(size,factor) CROSS JOIN (VALUES ('ham',0.1),('pepper',0.05)) r(id,qty) ON CONFLICT DO NOTHING;
 INSERT INTO recipes VALUES ('emp-jamon','','ham',0.12),('emp-jamon','','cheese',0.12),('emp-carne','','emp-meat',1),('emp-atun','','emp-tuna',1),('gaseosa','','soda',1),('agua','','water',1),('bombones','','chocolate',1),('helado','','icecream',1),('torta','','cake',1) ON CONFLICT DO NOTHING;
+
+ALTER TABLE supplies ADD COLUMN IF NOT EXISTS reserved numeric(14,3) NOT NULL DEFAULT 0 CHECK(reserved>=0 AND consumed+reserved<=received);
+CREATE TABLE IF NOT EXISTS payments(
+ id uuid PRIMARY KEY, phone text NOT NULL, lines jsonb NOT NULL, needs jsonb NOT NULL,
+ total_cents integer NOT NULL CHECK(total_cents>=50), currency text NOT NULL CHECK(currency='usd'),
+ status text NOT NULL CHECK(status IN ('pending','approved','expired','cancelled')),
+ stripe_session_id text UNIQUE NOT NULL, checkout_url text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payments_status ON payments(status,created_at);
