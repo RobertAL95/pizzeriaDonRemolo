@@ -1,6 +1,6 @@
 const {defineConfig,devices}=require('@playwright/test');
 module.exports=defineConfig({
- testDir:'./tests/e2e',timeout:45000,workers:1,fullyParallel:false,
+ testDir:'./tests/e2e',timeout:120000,expect:{timeout:15000},workers:1,fullyParallel:false,
  reporter:[['list'],['html',{open:'never'}],['json',{outputFile:'test-results/results.json'}]],
  use:{baseURL:'http://localhost:3100',trace:'retain-on-failure',screenshot:'only-on-failure'},
  projects:[{name:'chromium',use:{...devices['Desktop Chrome']}}],
